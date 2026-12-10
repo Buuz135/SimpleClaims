@@ -1,7 +1,7 @@
 {
   "Group": "Buuz135",
   "Name": "SimpleClaims",
-  "Version": "1.0.39",
+  "Version": "${version}",
   "Description": "A chunk claiming and protection mod. Create parties, claim chunks, and protect your builds from other players.",
   "Authors": [
     {
@@ -9,7 +9,7 @@
     }
   ],
   "Website": "${website}",
-  "ServerVersion": ">=0.6.0",
+  "ServerVersion": "${server_version}",
   "Dependencies": {
     "Hytale:EntityModule": "*",
     "Hytale:InteractionModule": "*",

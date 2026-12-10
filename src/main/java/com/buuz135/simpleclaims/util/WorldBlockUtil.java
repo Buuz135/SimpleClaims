@@ -7,6 +7,7 @@ import com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.chunk.section.BlockComponentSection;
 import com.hypixel.hytale.server.core.universe.world.chunk.section.BlockSection;
+import com.hypixel.hytale.server.core.universe.world.storage.ChunkGrid;
 import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
 import org.joml.Vector3ic;
 
@@ -18,16 +19,25 @@ public final class WorldBlockUtil {
 
     @Nullable
     public static BlockType getBlockType(World world, Vector3ic position) {
-        return getBlockType(world, position.x(), position.y(), position.z());
+        return getBlockType(world.getChunkStore(), position);
+    }
+
+    @Nullable
+    public static BlockType getBlockType(ChunkGrid chunkGrid, Vector3ic position) {
+        return getBlockType(chunkGrid, position.x(), position.y(), position.z());
     }
 
     @Nullable
     public static BlockType getBlockType(World world, int x, int y, int z) {
-        var chunkStore = world.getChunkStore();
-        var sectionRef = chunkStore.getChunkSectionReferenceAtBlock(x, y, z);
+        return getBlockType(world.getChunkStore(), x, y, z);
+    }
+
+    @Nullable
+    private static BlockType getBlockType(ChunkGrid chunkGrid, int x, int y, int z) {
+        var sectionRef = chunkGrid.getChunkSectionReferenceAtBlock(x, y, z);
         if (sectionRef == null || !sectionRef.isValid()) return null;
 
-        var blockSection = chunkStore.getStore().getComponent(sectionRef, BlockSection.getComponentType());
+        var blockSection = chunkGrid.getStore().getComponent(sectionRef, BlockSection.getComponentType());
         if (blockSection == null) return null;
 
         return BlockType.getAssetMap().getAsset(blockSection.get(x, y, z));

@@ -1,3 +1,11 @@
+# 1.0.41
+
+* Ported to version 0.8.0
+
+# 1.0.40
+
+* Ported to version 0.7.0
+
 # 1.0.39
 
 * Ported to version 0.6.0

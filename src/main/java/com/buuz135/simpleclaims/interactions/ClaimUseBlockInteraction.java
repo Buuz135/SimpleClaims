@@ -20,6 +20,7 @@ import com.hypixel.hytale.server.core.modules.interaction.interaction.config.cli
 import com.hypixel.hytale.server.core.modules.interaction.interaction.config.client.UseBlockInteraction;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
+import com.hypixel.hytale.server.core.universe.world.storage.ChunkGrid;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import org.checkerframework.checker.nullness.compatqual.NonNullDecl;
 import org.checkerframework.checker.nullness.compatqual.NullableDecl;
@@ -34,9 +35,9 @@ public class ClaimUseBlockInteraction extends UseBlockInteraction {
     public static final BuilderCodec<ClaimUseBlockInteraction> CUSTOM_CODEC = BuilderCodec.builder(ClaimUseBlockInteraction.class, ClaimUseBlockInteraction::new, SimpleBlockInteraction.CODEC).documentation("Attempts to use the target block, executing interactions on it if any.").build();
 
     @Override
-    protected void interactWithBlock(@NonNullDecl World world, @NonNullDecl CommandBuffer<EntityStore> commandBuffer, @NonNullDecl InteractionType type, @NonNullDecl InteractionContext context, @NullableDecl ItemStack itemInHand, @NonNullDecl Vector3i targetBlock, @NonNullDecl CooldownHandler cooldownHandler) {
+    protected void interactWithBlock(@NonNullDecl World world, @NonNullDecl CommandBuffer<EntityStore> commandBuffer, @NonNullDecl InteractionType type, @NonNullDecl InteractionContext context, @NullableDecl ItemStack itemInHand, @NonNullDecl ChunkGrid chunkGrid, @NonNullDecl Vector3i targetBlock, @NonNullDecl CooldownHandler cooldownHandler) {
         if (type == InteractionType.Primary || type == InteractionType.Secondary) {
-            super.interactWithBlock(world, commandBuffer, type, context, itemInHand, targetBlock, cooldownHandler);
+            super.interactWithBlock(world, commandBuffer, type, context, itemInHand, chunkGrid, targetBlock, cooldownHandler);
             return;
         }
 
@@ -46,7 +47,7 @@ public class ClaimUseBlockInteraction extends UseBlockInteraction {
         PlayerRef playerRef = store.getComponent(ref, PlayerRef.getComponentType());
         Predicate<PartyInfo> defaultInteract = PartyInfo::isBlockInteractEnabled;
         String permission = PartyOverrides.PARTY_PROTECTION_INTERACT;
-        var blockType = WorldBlockUtil.getBlockType(world, targetBlock);
+        var blockType = WorldBlockUtil.getBlockType(chunkGrid, targetBlock);
         var blockName = blockType == null ? "" : blockType.getId().toLowerCase(Locale.ROOT);
         var ignored = false;
 
@@ -74,14 +75,14 @@ public class ClaimUseBlockInteraction extends UseBlockInteraction {
             permission = PartyOverrides.PARTY_PROTECTION_INTERACT_PORTAL;
         }
         if (ignored || (playerRef != null && ClaimManager.getInstance().isAllowedToInteract(playerRef.getUuid(), player.getWorld().getName(), targetBlock.x(), targetBlock.z(), defaultInteract, permission))) {
-            super.interactWithBlock(world, commandBuffer, type, context, itemInHand, targetBlock, cooldownHandler);
+            super.interactWithBlock(world, commandBuffer, type, context, itemInHand, chunkGrid, targetBlock, cooldownHandler);
         }
     }
 
     @Override
-    protected void simulateInteractWithBlock(@NonNullDecl InteractionType type, @NonNullDecl InteractionContext context, @NullableDecl ItemStack itemInHand, @NonNullDecl World world, @NonNullDecl Vector3i targetBlock) {
+    protected void simulateInteractWithBlock(@NonNullDecl InteractionType type, @NonNullDecl InteractionContext context, @NullableDecl ItemStack itemInHand, @NonNullDecl World world, @NonNullDecl ChunkGrid chunkGrid, @NonNullDecl Vector3i targetBlock) {
         if (type == InteractionType.Primary || type == InteractionType.Secondary) {
-            super.simulateInteractWithBlock(type, context, itemInHand, world, targetBlock);
+            super.simulateInteractWithBlock(type, context, itemInHand, world, chunkGrid, targetBlock);
             return;
         }
 
@@ -91,7 +92,7 @@ public class ClaimUseBlockInteraction extends UseBlockInteraction {
         PlayerRef playerRef = store.getComponent(ref, PlayerRef.getComponentType());
         Predicate<PartyInfo> defaultInteract = PartyInfo::isBlockInteractEnabled;
         String permission = PartyOverrides.PARTY_PROTECTION_INTERACT;
-        var blockType = WorldBlockUtil.getBlockType(world, targetBlock);
+        var blockType = WorldBlockUtil.getBlockType(chunkGrid, targetBlock);
         var blockName = blockType == null ? "" : blockType.getId().toLowerCase(Locale.ROOT);
         var ignored = false;
 
@@ -116,7 +117,7 @@ public class ClaimUseBlockInteraction extends UseBlockInteraction {
             permission = PartyOverrides.PARTY_PROTECTION_INTERACT_PORTAL;
         }
         if (ignored || (playerRef != null && ClaimManager.getInstance().isAllowedToInteract(playerRef.getUuid(), player.getWorld().getName(), targetBlock.x(), targetBlock.z(), defaultInteract, permission))) {
-            super.simulateInteractWithBlock(type, context, itemInHand, world, targetBlock);
+            super.simulateInteractWithBlock(type, context, itemInHand, world, chunkGrid, targetBlock);
         }
     }
 }

@@ -17,7 +17,7 @@ import com.hypixel.hytale.server.core.modules.entity.damage.Damage;
 import com.hypixel.hytale.server.core.modules.entity.damage.DamageEventSystem;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
-import com.hypixel.hytale.server.npc.entities.NPCEntity;
+import com.hypixel.hytale.server.npc.components.NPCComponent;
 import org.checkerframework.checker.nullness.compatqual.NonNullDecl;
 
 import javax.annotation.Nullable;
@@ -46,11 +46,11 @@ public class TamedEntityDamageEventSystem extends DamageEventSystem {
 
         // The victim must be an NPC (tamed entity check)
         Ref<EntityStore> victimRef = archetypeChunk.getReferenceTo(index);
-        NPCEntity npcEntity = store.getComponent(victimRef, NPCEntity.getComponentType());
-        if (npcEntity == null) return;
+        NPCComponent npc = store.getComponent(victimRef, NPCComponent.getComponentType());
+        if (npc == null) return;
 
         // Check if this NPC is a tamed entity by examining its role name
-        String roleName = npcEntity.getRoleName();
+        String roleName = npc.getRoleName();
         if (roleName == null || !isTamedRole(roleName)) return;
 
         // Get the victim's position to determine which claim chunk they're in
@@ -81,8 +81,7 @@ public class TamedEntityDamageEventSystem extends DamageEventSystem {
     @Nullable
     @Override
     public Query<EntityStore> getQuery() {
-        // Match all entities with NPCEntity component (the victim is an NPC)
-        return NPCEntity.getComponentType();
+        return NPCComponent.getComponentType();
     }
 
     @NonNullDecl

@@ -23,6 +23,7 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.lang.foreign.MemorySegment;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -46,6 +47,11 @@ public class ChunkInfoMapAsset extends CommonAsset {
     @Override
     protected CompletableFuture<byte[]> getBlob0() {
         return CompletableFuture.completedFuture(data);
+    }
+
+    @Override
+    protected MemorySegment readBlobPrefix(int length) {
+        return MemorySegment.ofArray(data).asSlice(0, Math.min(length, data.length));
     }
 
     public static CommonAsset empty() {
