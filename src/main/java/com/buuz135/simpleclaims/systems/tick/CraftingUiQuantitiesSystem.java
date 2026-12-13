@@ -106,9 +106,15 @@ public class CraftingUiQuantitiesSystem extends EntityTickingSystem<EntityStore>
             }
         }
 
-        nextAllowedMs.keySet().removeIf(win -> !windows.contains(win));
-        lastHash.keySet().removeIf(win -> !windows.contains(win));
-        initialized.removeIf(win -> !windows.contains(win));
+        nextAllowedMs.keySet().removeIf(win -> isStale(win, playerRef, windows));
+        lastHash.keySet().removeIf(win -> isStale(win, playerRef, windows));
+        initialized.removeIf(win -> isStale(win, playerRef, windows));
+    }
+
+    private static boolean isStale(Window window, PlayerRef playerRef, List<Window> windows) {
+        PlayerRef owner = window.getPlayerRef();
+        if (owner == playerRef) return !windows.contains(window);
+        return owner == null || owner.getReference() == null;
     }
 
     public static ItemQuantity[] computeCounts(Bench bench, int tierLevel, List<ItemContainer> chests) {
