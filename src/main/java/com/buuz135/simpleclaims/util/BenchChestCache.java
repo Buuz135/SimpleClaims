@@ -3,11 +3,12 @@ package com.buuz135.simpleclaims.util;
 import com.buuz135.simpleclaims.claim.ClaimManager;
 import com.buuz135.simpleclaims.claim.party.PartyInfo;
 import com.buuz135.simpleclaims.claim.party.PartyOverrides;
+import com.hypixel.hytale.math.util.ChunkUtil;
 import com.hypixel.hytale.server.core.inventory.container.ItemContainer;
 import com.hypixel.hytale.server.core.modules.block.components.ItemContainerBlock;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.World;
-import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
+import com.hypixel.hytale.server.core.universe.world.chunk.section.BlockComponentSection;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -40,19 +41,6 @@ public final class BenchChestCache {
         return view;
     }
 
-    private static boolean[] computeAllowedColumns(UUID playerId, String worldName, int bx, int bz, int h) {
-        int size = 2 * h + 1;
-        boolean[] allowed = new boolean[size * size];
-
-        int i = 0;
-        for (int x = bx - h; x <= bx + h; x++) {
-            for (int z = bz - h; z <= bz + h; z++) {
-                allowed[i++] = ClaimManager.getInstance().isAllowedToInteract(playerId, worldName, x, z, PartyInfo::isChestInteractEnabled, PartyOverrides.PARTY_PROTECTION_INTERACT_CHEST);
-            }
-        }
-        return allowed;
-    }
-
     private static List<ItemContainer> scanAllowedChests(World world, PlayerRef playerRef, int bx, int by, int bz) {
         var cfg = world.getGameplayConfig().getCraftingConfig();
         int limit = cfg.getBenchMaterialChestLimit();
@@ -62,24 +50,40 @@ public final class BenchChestCache {
         UUID uuid = playerRef.getUuid();
         String worldName = world.getName();
 
-        int size = 2 * h + 1;
-        boolean[] allowedCols = computeAllowedColumns(uuid, worldName, bx, bz, h);
+        int minChunkX = ChunkUtil.chunkCoordinate(bx - h);
+        int minChunkZ = ChunkUtil.chunkCoordinate(bz - h);
+        int minChunkY = ChunkUtil.chunkCoordinate(by - v);
+        int sizeX = ChunkUtil.chunkCoordinate(bx + h) - minChunkX + 1;
+        int sizeZ = ChunkUtil.chunkCoordinate(bz + h) - minChunkZ + 1;
+        int sizeY = ChunkUtil.chunkCoordinate(by + v) - minChunkY + 1;
+        var sections = new BlockComponentSection[sizeX][sizeZ][];
+        for (int cx = 0; cx < sizeX; cx++) {
+            int x = ChunkUtil.minBlock(minChunkX + cx);
+            for (int cz = 0; cz < sizeZ; cz++) {
+                int z = ChunkUtil.minBlock(minChunkZ + cz);
+                if (!ClaimManager.getInstance().isAllowedToInteract(uuid, worldName, x, z, PartyInfo::isChestInteractEnabled, PartyOverrides.PARTY_PROTECTION_INTERACT_CHEST)) continue;
+
+                var column = sections[cx][cz] = new BlockComponentSection[sizeY];
+                for (int cy = 0; cy < sizeY; cy++) {
+                    column[cy] = WorldBlockUtil.getBlockComponentSection(world, x, ChunkUtil.minBlock(minChunkY + cy), z);
+                }
+            }
+        }
 
         Set<ItemContainer> unique = Collections.newSetFromMap(new IdentityHashMap<>());
         List<ItemContainer> allowed = new ArrayList<>(limit);
 
-        int x0 = bx - h;
-        int z0 = bz - h;
-
-        for (int x = x0; x <= bx + h; x++) {
-            int xi = x - x0;
-            for (int z = z0; z <= bz + h; z++) {
-                int zi = z - z0;
-
-                if (!allowedCols[xi * size + zi]) continue;
+        var containerType = ItemContainerBlock.getComponentType();
+        for (int x = bx - h; x <= bx + h; x++) {
+            var row = sections[ChunkUtil.chunkCoordinate(x) - minChunkX];
+            for (int z = bz - h; z <= bz + h; z++) {
+                var column = row[ChunkUtil.chunkCoordinate(z) - minChunkZ];
+                if (column == null) continue;
 
                 for (int y = by - v; y <= by + v; y++) {
-                    var component = WorldBlockUtil.getBlockComponent(world, x, y, z, ItemContainerBlock.getComponentType());
+                    var section = column[ChunkUtil.chunkCoordinate(y) - minChunkY];
+                    if (section == null) continue;
+                    var component = WorldBlockUtil.getBlockComponent(section, ChunkUtil.indexBlock(x, y, z), containerType);
                     if (component == null) continue;
 
                     ItemContainer c = component.getItemContainer();

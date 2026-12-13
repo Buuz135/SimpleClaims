@@ -10,6 +10,7 @@ import com.buuz135.simpleclaims.map.SimpleClaimsWorldMapProvider;
 import com.buuz135.simpleclaims.papi.PAPIIntegration;
 import com.buuz135.simpleclaims.systems.events.*;
 import com.buuz135.simpleclaims.systems.tick.*;
+import com.buuz135.simpleclaims.util.BenchChestCache;
 import com.buuz135.simpleclaims.util.PartyInactivityThread;
 import com.buuz135.simpleclaims.util.WindowExtraResourcesState;
 import com.buuz135.simpleclaims.util.WindowPacketAdapters;
@@ -29,6 +30,7 @@ import dev.unnm3d.codeclib.config.CodecFactory;
 import io.netty.channel.Channel;
 import org.checkerframework.checker.nullness.compatqual.NonNullDecl;
 
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 
 
@@ -61,6 +63,7 @@ public class Main extends JavaPlugin {
         this.getEntityStoreRegistry().registerSystem(new CustomDamageEventSystem());
         this.getEntityStoreRegistry().registerSystem(new QueuedCraftClaimFilterSystem());
         this.getEntityStoreRegistry().registerSystem(new CraftingUiQuantitiesSystem());
+        this.getTaskRegistry().scheduleWithFixedDelay(BenchChestCache::pruneExpired, BenchChestCache.DEFAULT_TTL_MS, BenchChestCache.DEFAULT_TTL_MS, TimeUnit.MILLISECONDS);
         this.getEntityStoreRegistry().registerSystem(new PlayerPlayTimeSystem());
 
         // Register global (world-level) event systems for block damage. Allows us to block custom item interactions from damaging claims.

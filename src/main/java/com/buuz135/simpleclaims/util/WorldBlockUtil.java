@@ -45,14 +45,23 @@ public final class WorldBlockUtil {
 
     @Nullable
     public static <T extends Component<ChunkStore>> T getBlockComponent(World world, int x, int y, int z, ComponentType<ChunkStore, T> componentType) {
+        var blockComponents = getBlockComponentSection(world, x, y, z);
+        if (blockComponents == null) return null;
+
+        return getBlockComponent(blockComponents, ChunkUtil.indexBlock(x, y, z), componentType);
+    }
+
+    @Nullable
+    static BlockComponentSection getBlockComponentSection(World world, int x, int y, int z) {
         var chunkStore = world.getChunkStore();
         var sectionRef = chunkStore.getChunkSectionReferenceAtBlock(x, y, z);
         if (sectionRef == null || !sectionRef.isValid()) return null;
 
-        var blockComponents = chunkStore.getStore().getComponent(sectionRef, BlockComponentSection.getComponentType());
-        if (blockComponents == null) return null;
+        return chunkStore.getStore().getComponent(sectionRef, BlockComponentSection.getComponentType());
+    }
 
-        int blockIndex = ChunkUtil.indexBlock(x, y, z);
+    @Nullable
+    static <T extends Component<ChunkStore>> T getBlockComponent(BlockComponentSection blockComponents, int blockIndex, ComponentType<ChunkStore, T> componentType) {
         var blockRef = blockComponents.getBlockReference(blockIndex);
         if (blockRef != null && blockRef.isValid()) {
             return blockRef.getStore().getComponent(blockRef, componentType);
