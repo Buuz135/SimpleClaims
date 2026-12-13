@@ -22,6 +22,7 @@ import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.events.AddWorldEvent;
+import com.hypixel.hytale.server.core.universe.world.worldmap.provider.DisabledWorldMapProvider;
 import com.hypixel.hytale.server.core.universe.world.worldmap.provider.IWorldMapProvider;
 import com.hypixel.hytale.server.core.universe.world.worldmap.provider.chunk.WorldGenWorldMapProvider;
 import com.hypixel.hytale.server.core.util.Config;
@@ -79,10 +80,10 @@ public class Main extends JavaPlugin {
         this.getEventRegistry().registerGlobal(AddWorldEvent.class, (event) -> {
             this.getLogger().at(Level.INFO).log("Registered world: " + event.getWorld().getName());
 
-            if (CONFIG.get().isForceSimpleClaimsChunkWorldMap() && !event.getWorld().getWorldConfig().isDeleteOnRemove()) {
+            if (CONFIG.get().isForceSimpleClaimsChunkWorldMap() && !event.getWorld().getWorldConfig().isDeleteOnRemove() && !(event.getWorld().getWorldConfig().getWorldMapProvider() instanceof DisabledWorldMapProvider)) {
                 this.getLogger().at(Level.INFO).log("Registered map for world: " + event.getWorld().getName());
                 event.getWorld().getWorldConfig().setWorldMapProvider(new SimpleClaimsWorldMapProvider());
-            } else {
+            } else if (event.getWorld().getWorldConfig().getWorldMapProvider() instanceof SimpleClaimsWorldMapProvider) {
                 event.getWorld().getWorldConfig().setWorldMapProvider(new WorldGenWorldMapProvider());
             }
         });
