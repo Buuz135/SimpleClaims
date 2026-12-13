@@ -1,6 +1,6 @@
 package com.buuz135.simpleclaims.gui.subscreens;
 
-import com.buuz135.simpleclaims.gui.ChunkInfoGui;
+import com.buuz135.simpleclaims.gui.PartyInfoEditGui;
 import com.hypixel.hytale.codec.builder.BuilderCodec;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
@@ -17,9 +17,9 @@ import org.checkerframework.checker.nullness.compatqual.NonNullDecl;
 
 public class GuiWithParent<T extends GuiWithParent.GuiWithParentData> extends InteractiveCustomUIPage<T> {
 
-    private final InteractiveCustomUIPage<?> parent;
+    protected final PartyInfoEditGui parent;
 
-    public GuiWithParent(@NonNullDecl PlayerRef playerRef, @NonNullDecl CustomPageLifetime lifetime, @NonNullDecl BuilderCodec<T> eventDataCodec, InteractiveCustomUIPage<?> parent) {
+    public GuiWithParent(@NonNullDecl PlayerRef playerRef, @NonNullDecl CustomPageLifetime lifetime, @NonNullDecl BuilderCodec<T> eventDataCodec, PartyInfoEditGui parent) {
         super(playerRef, lifetime, eventDataCodec);
         this.parent = parent;
     }
@@ -33,6 +33,10 @@ public class GuiWithParent<T extends GuiWithParent.GuiWithParentData> extends In
     public void handleDataEvent(@NonNullDecl Ref<EntityStore> ref, @NonNullDecl Store<EntityStore> store, @NonNullDecl T data) {
         super.handleDataEvent(ref, store, data);
         if (data.backInteraction != null) {
+            if (!parent.canModify()) {
+                this.close();
+                return;
+            }
             var player = store.getComponent(ref, Player.getComponentType());
             assert player != null;
             player.getPageManager().openCustomPage(ref, store, parent);

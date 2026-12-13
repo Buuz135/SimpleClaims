@@ -45,7 +45,7 @@ public class CreatePartyCommand extends AbstractAsyncCommand {
                     }
                     party = ClaimManager.getInstance().createParty(playerRef, false);
                     playerRef.sendMessage(CommandMessages.PARTY_CREATED);
-                    player.getPageManager().openCustomPage(ref, store, new PartyInfoEditGui(playerRef, party, false));
+                    player.getPageManager().openCustomPage(ref, store, new PartyInfoEditGui(playerRef, party, false, getPermission()));
                 }, world);
             } else {
                 commandContext.sendMessage(MESSAGE_COMMANDS_ERRORS_PLAYER_NOT_IN_WORLD);

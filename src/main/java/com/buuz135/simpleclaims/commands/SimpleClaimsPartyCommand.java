@@ -62,7 +62,7 @@ public class SimpleClaimsPartyCommand extends AbstractAsyncCommand {
                             commandContext.sendMessage(CommandMessages.NOT_IN_A_PARTY);
                             return;
                         }
-                        player.getPageManager().openCustomPage(ref, store, new PartyInfoEditGui(playerRef, party, false));
+                        player.getPageManager().openCustomPage(ref, store, new PartyInfoEditGui(playerRef, party, false, getPermission()));
                     }
                 }, world);
             } else {

@@ -3,7 +3,7 @@ package com.buuz135.simpleclaims.gui.subscreens;
 import com.buuz135.simpleclaims.claim.ClaimManager;
 import com.buuz135.simpleclaims.claim.party.PartyInfo;
 import com.buuz135.simpleclaims.claim.party.PartyOverrides;
-import com.buuz135.simpleclaims.files.DatabaseManager;
+import com.buuz135.simpleclaims.gui.PartyInfoEditGui;
 import com.hypixel.hytale.codec.Codec;
 import com.hypixel.hytale.codec.KeyedCodec;
 import com.hypixel.hytale.codec.builder.BuilderCodec;
@@ -11,7 +11,6 @@ import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.protocol.packets.interface_.CustomPageLifetime;
 import com.hypixel.hytale.protocol.packets.interface_.CustomUIEventBindingType;
-import com.hypixel.hytale.server.core.entity.entities.player.pages.InteractiveCustomUIPage;
 import com.hypixel.hytale.server.core.ui.builder.EventData;
 import com.hypixel.hytale.server.core.ui.builder.UICommandBuilder;
 import com.hypixel.hytale.server.core.ui.builder.UIEventBuilder;
@@ -27,7 +26,7 @@ public class PermissionEditGui extends GuiWithParent<PermissionEditGui.Permissio
     private final UUID targetUuid;
     private final boolean isOpEdit;
 
-    public PermissionEditGui(@NonNullDecl PlayerRef playerRef, PartyInfo partyInfo, UUID targetUuid, InteractiveCustomUIPage<?> parent, boolean isOpEdit) {
+    public PermissionEditGui(@NonNullDecl PlayerRef playerRef, PartyInfo partyInfo, UUID targetUuid, PartyInfoEditGui parent, boolean isOpEdit) {
         super(playerRef, CustomPageLifetime.CanDismiss, PermissionData.CODEC, parent);
         this.partyInfo = partyInfo;
         this.targetUuid = targetUuid;
@@ -37,6 +36,8 @@ public class PermissionEditGui extends GuiWithParent<PermissionEditGui.Permissio
     @Override
     public void handleDataEvent(@NonNullDecl Ref<EntityStore> ref, @NonNullDecl Store<EntityStore> store, @NonNullDecl PermissionData data) {
         super.handleDataEvent(ref, store, data);
+        if (data.backInteraction != null || !parent.canModify() || !parent.isPermissionTarget(targetUuid)) return;
+        if (!isOpEdit && !partyInfo.isOwner(playerRef.getUuid())) return;
         if (data.action != null) {
             String permission = null;
             if (data.action.equals(PartyOverrides.PARTY_PROTECTION_PLACE_BLOCKS))

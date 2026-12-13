@@ -54,7 +54,7 @@ public class OpCreatePartyCommand extends AbstractAsyncCommand {
                         party.setOwner(UUID.randomUUID());
                         party.setMembers(new UUID[]{});
                         playerRef.sendMessage(CommandMessages.PARTY_CREATED);
-                        player.getPageManager().openCustomPage(ref, store, new PartyInfoEditGui(playerRef, party, true));
+                        player.getPageManager().openCustomPage(ref, store, new PartyInfoEditGui(playerRef, party, true, getPermission()));
                     }
                 }, world);
             } else {
