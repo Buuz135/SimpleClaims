@@ -273,21 +273,31 @@ public class DatabaseManager {
         });
     }
 
-    public void saveParty(PartyInfo party) {
+    public synchronized void saveParty(PartyInfo party) {
+        boolean autoCommit = true;
+        Savepoint savepoint = null;
         try {
-            PreparedStatement ps = connection.prepareStatement("REPLACE INTO parties (id, owner, name, description, color, created_user_uuid, created_user_name, created_date, modified_user_uuid, modified_user_name, modified_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            ps.setString(1, party.getId().toString());
-            ps.setString(2, party.getOwner().toString());
-            ps.setString(3, party.getName());
-            ps.setString(4, party.getDescription());
-            ps.setInt(5, party.getColor());
-            ps.setString(6, party.getCreatedTracked().getUserUUID().toString());
-            ps.setString(7, party.getCreatedTracked().getUserName());
-            ps.setString(8, party.getCreatedTracked().getDate());
-            ps.setString(9, party.getModifiedTracked().getUserUUID().toString());
-            ps.setString(10, party.getModifiedTracked().getUserName());
-            ps.setString(11, party.getModifiedTracked().getDate());
-            ps.executeUpdate();
+            autoCommit = connection.getAutoCommit();
+            if (autoCommit) connection.setAutoCommit(false);
+            else savepoint = connection.setSavepoint();
+
+            try (PreparedStatement ps = connection.prepareStatement("INSERT INTO parties (id, owner, name, description, color, created_user_uuid, created_user_name, created_date, modified_user_uuid, modified_user_name, modified_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+                    "ON CONFLICT(id) DO UPDATE SET owner = excluded.owner, name = excluded.name, description = excluded.description, color = excluded.color, " +
+                    "created_user_uuid = excluded.created_user_uuid, created_user_name = excluded.created_user_name, created_date = excluded.created_date, " +
+                    "modified_user_uuid = excluded.modified_user_uuid, modified_user_name = excluded.modified_user_name, modified_date = excluded.modified_date")) {
+                ps.setString(1, party.getId().toString());
+                ps.setString(2, party.getOwner().toString());
+                ps.setString(3, party.getName());
+                ps.setString(4, party.getDescription());
+                ps.setInt(5, party.getColor());
+                ps.setString(6, party.getCreatedTracked().getUserUUID().toString());
+                ps.setString(7, party.getCreatedTracked().getUserName());
+                ps.setString(8, party.getCreatedTracked().getDate());
+                ps.setString(9, party.getModifiedTracked().getUserUUID().toString());
+                ps.setString(10, party.getModifiedTracked().getUserName());
+                ps.setString(11, party.getModifiedTracked().getDate());
+                ps.executeUpdate();
+            }
 
             // Members
             try (PreparedStatement deleteMembers = connection.prepareStatement("DELETE FROM party_members WHERE party_id = ?")) {
@@ -365,8 +375,31 @@ public class DatabaseManager {
                 insertPerm.executeBatch();
             }
 
-        } catch (SQLException e) {
+            if (autoCommit) connection.commit();
+            else connection.releaseSavepoint(savepoint);
+        } catch (Throwable e) {
+            if (autoCommit) {
+                try {
+                    connection.rollback();
+                } catch (SQLException ex) {
+                    ex.printStackTrace();
+                }
+            } else if (savepoint != null) {
+                try {
+                    connection.rollback(savepoint);
+                } catch (SQLException ex) {
+                    ex.printStackTrace();
+                }
+            }
             e.printStackTrace();
+        } finally {
+            if (autoCommit) {
+                try {
+                    connection.setAutoCommit(true);
+                } catch (SQLException e) {
+                    e.printStackTrace();
+                }
+            }
         }
     }
 
