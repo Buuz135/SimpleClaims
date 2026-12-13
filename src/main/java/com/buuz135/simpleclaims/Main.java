@@ -51,7 +51,6 @@ public class Main extends JavaPlugin {
         this.getEntityStoreRegistry().registerSystem(new DamageBlockEventSystem());
         this.getEntityStoreRegistry().registerSystem(new PlaceBlockEventSystem());
         this.getEntityStoreRegistry().registerSystem(new InteractEventSystem());
-        this.getEntityStoreRegistry().registerSystem(new PickupInteractEventSystem());
         this.getEntityStoreRegistry().registerSystem(new TamedEntityDamageEventSystem());
         this.getEntityStoreRegistry().registerSystem(new TitleTickingSystem(CONFIG.get().getTitleTopClaimTitleText(), CONFIG.get().getWildernessName()));
         if (CONFIG.get().isEnableAlloyEntryTesting())
