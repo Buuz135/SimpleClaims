@@ -10,6 +10,7 @@ import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.chunk.palette.BitFieldArr;
 import com.hypixel.hytale.server.core.universe.world.map.WorldMap;
 import com.hypixel.hytale.server.core.universe.world.worldmap.provider.chunk.ChunkWorldMap;
+import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.LongSet;
 
@@ -68,6 +69,9 @@ public class SimpleClaimsChunkWorldMap extends ChunkWorldMap {
         boolean southBorder = nearbyChunks[0] == null || !nearbyChunks[0].getPartyOwner().equals(partyId);
         boolean renderName = Main.CONFIG.get().isRenderClaimNamesOnWorldMap();
 
+        if (image.bitsPerIndex == 0) {
+            toPalette(image);
+        }
         int partyColor = partyInfo.getColor();
         int[] original = image.palette;
         var palette = new IntArrayList(original.length);
@@ -121,6 +125,34 @@ public class SimpleClaimsChunkWorldMap extends ChunkWorldMap {
             drawText(pixels, width, height, 2, 2, name, white);
         }
 
+        int bitsPerIndex = calculateBitsRequired(palette.size());
+        var packed = new BitFieldArr(bitsPerIndex, pixels.length);
+        for (int i = 0; i < pixels.length; ++i) {
+            packed.set(i, pixels[i]);
+        }
+        image.palette = palette.toIntArray();
+        image.bitsPerIndex = (byte) bitsPerIndex;
+        image.packedIndices = packed.get();
+    }
+
+    /**
+     * Converts an image whose palette holds the raw pixels (bitsPerIndex 0) into palette and packed index form.
+     */
+    private static void toPalette(MapImage image) {
+        int[] rawPixels = image.palette;
+        var colorToIndex = new Int2IntOpenHashMap();
+        colorToIndex.defaultReturnValue(-1);
+        var palette = new IntArrayList();
+        int[] pixels = new int[rawPixels.length];
+        for (int i = 0; i < rawPixels.length; ++i) {
+            int colorIndex = colorToIndex.get(rawPixels[i]);
+            if (colorIndex == -1) {
+                colorIndex = palette.size();
+                colorToIndex.put(rawPixels[i], colorIndex);
+                palette.add(rawPixels[i]);
+            }
+            pixels[i] = colorIndex;
+        }
         int bitsPerIndex = calculateBitsRequired(palette.size());
         var packed = new BitFieldArr(bitsPerIndex, pixels.length);
         for (int i = 0; i < pixels.length; ++i) {
