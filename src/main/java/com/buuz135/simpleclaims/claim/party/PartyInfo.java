@@ -76,13 +76,12 @@ public class PartyInfo {
     }
 
     public int getTotalMemberCount() {
-        return 1 + memberSet.size(); // Owner + members
+        return memberSet.contains(owner) ? memberSet.size() : 1 + memberSet.size();
     }
 
     public List<UUID> getAllMembers() {
-        List<UUID> allMembers = new ArrayList<>();
-        allMembers.add(owner);
-        allMembers.addAll(memberSet);
+        List<UUID> allMembers = new ArrayList<>(memberSet);
+        if (!memberSet.contains(owner)) allMembers.add(owner);
         return allMembers;
     }
 
