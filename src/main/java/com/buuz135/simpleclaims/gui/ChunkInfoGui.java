@@ -75,9 +75,16 @@ public class ChunkInfoGui extends InteractiveCustomUIPage<ChunkInfoGui.ChunkInfo
                     var chunk = ClaimManager.getInstance().getChunk(dimension, x, z);
                     var selectedParty = ClaimManager.getInstance().getPartyById(selectedPartyID);
 
-                    if ((chunk == null || ClaimManager.getInstance().getPartyById(chunk.getPartyOwner()) == null) && selectedParty != null && ClaimManager.getInstance().hasEnoughClaimsLeft(selectedParty)) {
-                        var chunkInfo = ClaimManager.getInstance().claimChunkBy(dimension, x, z, selectedParty, playerInstance, playerRef);
-                        ClaimManager.getInstance().queueMapUpdate(playerInstance.getWorld(), x, z);
+                    if ((chunk == null || ClaimManager.getInstance().getPartyById(chunk.getPartyOwner()) == null) && selectedParty != null) {
+                        if (!selectedParty.isClaimLimitResolved()) {
+                            playerRef.sendMessage(CommandMessages.CLAIM_LIMIT_LOADING);
+                            this.sendUpdate();
+                            return;
+                        }
+                        if (ClaimManager.getInstance().hasEnoughClaimsLeft(selectedParty)) {
+                            var chunkInfo = ClaimManager.getInstance().claimChunkBy(dimension, x, z, selectedParty, playerInstance, playerRef);
+                            ClaimManager.getInstance().queueMapUpdate(playerInstance.getWorld(), x, z);
+                        }
                     }
                 } else {
                     var chunk = ClaimManager.getInstance().getChunk(dimension, x, z);
@@ -111,6 +118,12 @@ public class ChunkInfoGui extends InteractiveCustomUIPage<ChunkInfoGui.ChunkInfo
                             }
                         }
                         
+                        if (!playerParty.isClaimLimitResolved()) {
+                            playerRef.sendMessage(CommandMessages.CLAIM_LIMIT_LOADING);
+                            this.sendUpdate();
+                            return;
+                        }
+
                         if (ClaimManager.getInstance().hasEnoughClaimsLeft(playerParty)) {
                             var chunkInfo = ClaimManager.getInstance().claimChunkBy(dimension, x, z, playerParty, playerInstance, playerRef);
                             ClaimManager.getInstance().queueMapUpdate(playerInstance.getWorld(), x, z);

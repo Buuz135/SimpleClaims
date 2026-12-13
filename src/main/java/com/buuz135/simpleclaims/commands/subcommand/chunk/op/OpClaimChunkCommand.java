@@ -55,6 +55,10 @@ public class OpClaimChunkCommand extends AbstractAsyncCommand {
                         return;
                     }
 
+                    if (!party.isClaimLimitResolved()) {
+                        playerRef.sendMessage(CommandMessages.CLAIM_LIMIT_LOADING);
+                        return;
+                    }
                     if (!ClaimManager.getInstance().hasEnoughClaimsLeft(party)) {
                         playerRef.sendMessage(CommandMessages.NOT_ENOUGH_CHUNKS);
                         return;

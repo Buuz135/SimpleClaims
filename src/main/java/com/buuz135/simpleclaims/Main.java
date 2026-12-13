@@ -11,9 +11,13 @@ import com.buuz135.simpleclaims.papi.PAPIIntegration;
 import com.buuz135.simpleclaims.systems.events.*;
 import com.buuz135.simpleclaims.systems.tick.*;
 import com.buuz135.simpleclaims.util.PartyInactivityThread;
+import com.buuz135.simpleclaims.util.Permissions;
 import com.buuz135.simpleclaims.util.WindowExtraResourcesState;
 import com.buuz135.simpleclaims.util.WindowPacketAdapters;
 import com.hypixel.hytale.server.core.entity.entities.Player;
+import com.hypixel.hytale.server.core.event.events.permissions.GroupPermissionChangeEvent;
+import com.hypixel.hytale.server.core.event.events.permissions.PlayerGroupEvent;
+import com.hypixel.hytale.server.core.event.events.permissions.PlayerPermissionChangeEvent;
 import com.hypixel.hytale.server.core.event.events.player.AddPlayerToWorldEvent;
 import com.hypixel.hytale.server.core.event.events.player.PlayerChatEvent;
 import com.hypixel.hytale.server.core.event.events.player.PlayerDisconnectEvent;
@@ -108,6 +112,13 @@ public class Main extends JavaPlugin {
         });
 
         this.getEventRegistry().registerAsyncGlobal(PlayerChatEvent.class, new PlayerChatListener());
+
+        this.getEventRegistry().register(PlayerPermissionChangeEvent.PermissionsAdded.class, event -> Permissions.invalidate(event.getPlayerUuid()));
+        this.getEventRegistry().register(PlayerPermissionChangeEvent.PermissionsRemoved.class, event -> Permissions.invalidate(event.getPlayerUuid()));
+        this.getEventRegistry().register(PlayerGroupEvent.Added.class, event -> Permissions.invalidate(event.getPlayerUuid()));
+        this.getEventRegistry().register(PlayerGroupEvent.Removed.class, event -> Permissions.invalidate(event.getPlayerUuid()));
+        this.getEventRegistry().register(GroupPermissionChangeEvent.Added.class, event -> Permissions.invalidateAll());
+        this.getEventRegistry().register(GroupPermissionChangeEvent.Removed.class, event -> Permissions.invalidateAll());
 
         var interaction = getCodecRegistry(Interaction.CODEC);
         interaction.register("UseBlock", ClaimUseBlockInteraction.class, ClaimUseBlockInteraction.CUSTOM_CODEC);

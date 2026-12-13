@@ -6,6 +6,7 @@ errors.simpleclaims.alreadyClaimedByAnotherPlayer = This chunk is already claime
 errors.simpleclaims.notClaimed = This chunk is not claimed
 errors.simpleclaims.notYourClaim = This chunk doesn't belong to your party
 errors.simpleclaims.notEnoughChunks = Your party doesn't have enough chunks to claim this
+errors.simpleclaims.claimLimitLoading = Your party's claim limit is still loading, try again in a moment
 errors.simpleclaims.playerNotFound = Player not found
 errors.simpleclaims.noPendingInvites = You don't have any pending invites
 errors.simpleclaims.cantClaimInThisDimension = You can't claim chunks in this dimension
