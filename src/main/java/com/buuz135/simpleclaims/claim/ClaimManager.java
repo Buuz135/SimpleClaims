@@ -28,8 +28,10 @@ import java.time.LocalDateTime;
 import java.util.*;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import java.util.logging.Level;
 
@@ -51,6 +53,7 @@ public class ClaimManager {
     private DatabaseManager databaseManager;
     private HashMap<String, LongSet> mapUpdateQueue;
     private ExecutorService executorService;
+    private final Queue<Runnable> pendingWrites = new ConcurrentLinkedQueue<>();
 
     public static ClaimManager getInstance() {
         return INSTANCE;
@@ -69,7 +72,7 @@ public class ClaimManager {
         this.adminOverrides = new HashSet<>();
         this.databaseManager = new DatabaseManager(logger);
         this.mapUpdateQueue = new HashMap<>();
-        this.executorService = Executors.newFixedThreadPool(4);
+        this.executorService = Executors.newSingleThreadExecutor();
 
         FileUtils.ensureMainDirectory();
 
@@ -530,7 +533,34 @@ public class ClaimManager {
     }
 
     public void runAsync(Runnable runnable) {
-        this.executorService.submit(runnable);
+        this.pendingWrites.add(runnable);
+        this.executorService.execute(this::flushPendingWrites);
+    }
+
+    private void flushPendingWrites() {
+        List<Runnable> batch = new ArrayList<>();
+        Runnable task;
+        while ((task = this.pendingWrites.poll()) != null) {
+            batch.add(task);
+        }
+        if (!batch.isEmpty()) {
+            this.databaseManager.runInTransaction(batch);
+        }
+    }
+
+    public void shutdown() {
+        this.executorService.shutdown();
+        boolean interrupted = false;
+        while (true) {
+            try {
+                if (this.executorService.awaitTermination(5, TimeUnit.SECONDS)) break;
+                logger.at(Level.INFO).log("Waiting for " + this.pendingWrites.size() + " queued saves to finish");
+            } catch (InterruptedException e) {
+                interrupted = true;
+            }
+        }
+        this.databaseManager.close();
+        if (interrupted) Thread.currentThread().interrupt();
     }
 
     /**

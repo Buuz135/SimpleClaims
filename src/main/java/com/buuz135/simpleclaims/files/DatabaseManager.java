@@ -183,6 +183,38 @@ public class DatabaseManager {
         }
     }
 
+    public synchronized void runInTransaction(List<Runnable> tasks) {
+        try {
+            connection.setAutoCommit(false);
+            try {
+                for (Runnable task : tasks) {
+                    Savepoint savepoint = connection.setSavepoint();
+                    try {
+                        task.run();
+                    } catch (Throwable t) {
+                        logger.at(Level.SEVERE).withCause(t).log("Failed to run database write");
+                        connection.rollback(savepoint);
+                    }
+                    connection.releaseSavepoint(savepoint);
+                }
+                connection.commit();
+            } finally {
+                connection.setAutoCommit(true);
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+    }
+
+    public void close() {
+        if (connection == null) return;
+        try {
+            connection.close();
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+    }
+
     public boolean isMigrationNecessary() {
         if (!new File(FileUtils.MAIN_PATH + File.separator + ".migrated").exists()) {
             return hasAnyJsonFile();

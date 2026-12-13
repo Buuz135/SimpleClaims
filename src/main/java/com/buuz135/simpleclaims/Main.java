@@ -131,6 +131,7 @@ public class Main extends JavaPlugin {
     protected void shutdown() {
         super.shutdown();
         WindowPacketAdapters.uninstall();
+        ClaimManager.getInstance().shutdown();
     }
 
 }
