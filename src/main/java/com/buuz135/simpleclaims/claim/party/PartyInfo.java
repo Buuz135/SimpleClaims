@@ -8,6 +8,7 @@ import com.hypixel.hytale.server.core.permissions.PermissionsModule;
 
 import javax.annotation.Nullable;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class PartyInfo {
 
@@ -29,10 +30,10 @@ public class PartyInfo {
         this.owner = owner;
         this.name = name;
         this.description = description;
-        this.memberSet = new HashSet<>();
+        this.memberSet = ConcurrentHashMap.newKeySet();
         this.memberSet.addAll(Arrays.asList(members));
         this.color = color;
-        this.overrideMap = new HashMap<>();
+        this.overrideMap = new ConcurrentHashMap<>();
         // Don't set default CLAIM_CHUNK_AMOUNT override - calculate dynamically from config/permissions
         setOverride(new PartyOverride(PartyOverrides.PARTY_PROTECTION_PLACE_BLOCKS, new PartyOverride.PartyOverrideValue("bool", Main.CONFIG.get().isDefaultPartyBlockPlaceEnabled())));
         setOverride(new PartyOverride(PartyOverrides.PARTY_PROTECTION_BREAK_BLOCKS, new PartyOverride.PartyOverrideValue("bool", Main.CONFIG.get().isDefaultPartyBlockBreakEnabled())));
@@ -42,9 +43,9 @@ public class PartyInfo {
         setOverride(new PartyOverride(PartyOverrides.PARTY_PROTECTION_TAMED_DAMAGE, new PartyOverride.PartyOverrideValue("bool", Main.CONFIG.get().isDefaultPartyTamedDamageEnabled())));
         this.createdTracked = new ModifiedTracking();
         this.modifiedTracked = new ModifiedTracking();
-        this.partyAllies = new HashSet<>();
-        this.playerAllies = new HashSet<>();
-        this.permissionOverrides = new HashMap<>();
+        this.partyAllies = ConcurrentHashMap.newKeySet();
+        this.playerAllies = ConcurrentHashMap.newKeySet();
+        this.permissionOverrides = new ConcurrentHashMap<>();
     }
 
     public PartyInfo() {

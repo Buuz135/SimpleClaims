@@ -19,15 +19,14 @@ public class WorldMapUpdateTickingSystem extends DelayedSystem<ChunkStore> {
     @Override
     public void delayedTick(float v, int i, @NonNullDecl Store<ChunkStore> store) {
         World world = store.getExternalData().getWorld();
-        if (ClaimManager.getInstance().getMapUpdateQueue().containsKey(world.getName())) {
-            final var chunks = ClaimManager.getInstance().getMapUpdateQueue().get(world.getName());
+        final var chunks = ClaimManager.getInstance().getMapUpdateQueue().remove(world.getName());
+        if (chunks != null) {
             world.execute(() -> {
                 world.getWorldMapManager().clearImagesInChunks(chunks);
                 for (PlayerRef playerRef : world.getPlayerRefs()) {
                     playerRef.getWorldMapTracker().clearChunks(chunks);
                 }
             });
-            ClaimManager.getInstance().getMapUpdateQueue().remove(world.getName());
             ClaimManager.getInstance().getWorldsNeedingUpdates().remove(world.getName());
         }
     }

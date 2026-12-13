@@ -44,12 +44,12 @@ public class ClaimManager {
     private Set<String> worldsNeedingUpdates;
     private HytaleLogger logger = HytaleLogger.getLogger().getSubLogger("SimpleClaims");
     private PlayerNameTracker playerNameTracker;
-    private HashMap<String, PartyInfo> parties;
-    private HashMap<String, HashMap<String, ChunkInfo>> chunks;
-    private HashMap<String, HashMap<String, ReservedChunk>> reservedChunks;
+    private Map<String, PartyInfo> parties;
+    private Map<String, Map<String, ChunkInfo>> chunks;
+    private Map<String, Map<String, ReservedChunk>> reservedChunks;
     private Set<UUID> adminOverrides;
     private DatabaseManager databaseManager;
-    private HashMap<String, LongSet> mapUpdateQueue;
+    private Map<String, LongSet> mapUpdateQueue;
     private ExecutorService executorService;
 
     public static ClaimManager getInstance() {
@@ -58,17 +58,17 @@ public class ClaimManager {
 
     private ClaimManager() {
         this.adminUsageParty = new ConcurrentHashMap<>();
-        this.worldsNeedingUpdates = new HashSet<>();
+        this.worldsNeedingUpdates = ConcurrentHashMap.newKeySet();
         this.partyInvites = new ConcurrentHashMap<>();
         this.playerToParty = new ConcurrentHashMap<>();
         this.partyClaimCounts = new ConcurrentHashMap<>();
-        this.parties = new HashMap<>();
-        this.chunks = new HashMap<>();
-        this.reservedChunks = new HashMap<>();
+        this.parties = new ConcurrentHashMap<>();
+        this.chunks = new ConcurrentHashMap<>();
+        this.reservedChunks = new ConcurrentHashMap<>();
         this.playerNameTracker = new PlayerNameTracker();
-        this.adminOverrides = new HashSet<>();
+        this.adminOverrides = ConcurrentHashMap.newKeySet();
         this.databaseManager = new DatabaseManager(logger);
-        this.mapUpdateQueue = new HashMap<>();
+        this.mapUpdateQueue = new ConcurrentHashMap<>();
         this.executorService = Executors.newFixedThreadPool(4);
 
         FileUtils.ensureMainDirectory();
@@ -107,8 +107,8 @@ public class ClaimManager {
         }
 
         logger.at(Level.INFO).log("Loading chunk data from DB...");
-        this.chunks.putAll(this.databaseManager.loadClaims());
-        for (HashMap<String, ChunkInfo> dimensionChunks : this.chunks.values()) {
+        this.databaseManager.loadClaims().forEach((dimension, claims) -> this.chunks.put(dimension, new ConcurrentHashMap<>(claims)));
+        for (Map<String, ChunkInfo> dimensionChunks : this.chunks.values()) {
             for (ChunkInfo chunk : dimensionChunks.values()) {
                 partyClaimCounts.merge(chunk.getPartyOwner(), 1, Integer::sum);
             }
@@ -124,7 +124,7 @@ public class ClaimManager {
         this.adminOverrides.addAll(this.databaseManager.loadAdminOverrides());
 
         logger.at(Level.INFO).log("Loading reserved chunks data from DB...");
-        this.reservedChunks.putAll(this.databaseManager.loadReservedChunks());
+        this.databaseManager.loadReservedChunks().forEach((dimension, reserved) -> this.reservedChunks.put(dimension, new ConcurrentHashMap<>(reserved)));
       
         migrateOldClaimOverrides();
     }
@@ -209,7 +209,8 @@ public class ClaimManager {
 
     @Nullable
     public ChunkInfo getChunk(String dimension, int chunkX, int chunkZ){
-        var chunkInfo = this.chunks.computeIfAbsent(dimension, k -> new HashMap<>());
+        var chunkInfo = this.chunks.get(dimension);
+        if (chunkInfo == null) return null;
         var formattedChunk = ChunkInfo.formatCoordinates(chunkX, chunkZ);
         return chunkInfo.getOrDefault(formattedChunk, null);
     }
@@ -221,7 +222,7 @@ public class ClaimManager {
 
     public ChunkInfo claimChunkBy(String dimension, int chunkX, int chunkZ, PartyInfo partyInfo, Player owner, PlayerRef playerRef) {
         var chunkInfo = new ChunkInfo(partyInfo.getId(), chunkX, chunkZ);
-        var chunkDimension = this.chunks.computeIfAbsent(dimension, k -> new HashMap<>());
+        var chunkDimension = this.chunks.computeIfAbsent(dimension, k -> new ConcurrentHashMap<>());
         chunkDimension.put(ChunkInfo.formatCoordinates(chunkX, chunkZ), chunkInfo);
         chunkInfo.setCreatedTracked(new ModifiedTracking(playerRef.getUuid(), owner.getPlayerRef().getUsername(), LocalDateTime.now().toString()));
         partyClaimCounts.merge(partyInfo.getId(), 1, Integer::sum);
@@ -311,11 +312,11 @@ public class ClaimManager {
         return playerNameTracker;
     }
 
-    public HashMap<String, PartyInfo> getParties() {
+    public Map<String, PartyInfo> getParties() {
         return parties;
     }
 
-    public HashMap<String, HashMap<String, ChunkInfo>> getChunks() {
+    public Map<String, Map<String, ChunkInfo>> getChunks() {
         return this.chunks;
     }
 
@@ -421,22 +422,25 @@ public class ClaimManager {
     }
 
     public void queueMapUpdate(World world, int chunkX, int chunkZ) {
-        if (!mapUpdateQueue.containsKey(world.getName())) {
-            mapUpdateQueue.put(world.getName(), new LongOpenHashSet());
-        }
         int[] dx = {-1, 0, 1, -1, 1, -1, 0, 1};
         int[] dz = {-1, -1, -1, 0, 0, 1, 1, 1};
 
-        for (int i = 0; i < dx.length; i++) {
-            int adjX = chunkX + dx[i];
-            int adjZ = chunkZ + dz[i];
-            mapUpdateQueue.get(world.getName()).add(ChunkUtil.indexChunk(adjX, adjZ));
-        }
-        mapUpdateQueue.get(world.getName()).add(ChunkUtil.indexChunk(chunkX, chunkZ));
+        mapUpdateQueue.compute(world.getName(), (name, queue) -> {
+            if (queue == null) {
+                queue = new LongOpenHashSet();
+            }
+            for (int i = 0; i < dx.length; i++) {
+                int adjX = chunkX + dx[i];
+                int adjZ = chunkZ + dz[i];
+                queue.add(ChunkUtil.indexChunk(adjX, adjZ));
+            }
+            queue.add(ChunkUtil.indexChunk(chunkX, chunkZ));
+            return queue;
+        });
         this.setNeedsMapUpdate(world.getName());
     }
 
-    public HashMap<String, LongSet> getMapUpdateQueue() {
+    public Map<String, LongSet> getMapUpdateQueue() {
         return mapUpdateQueue;
     }
 
@@ -683,7 +687,7 @@ public class ClaimManager {
         }
         
         // Remove old reserved chunks that are no longer in the perimeter
-        var reservedDimension = this.reservedChunks.computeIfAbsent(dimension, k -> new HashMap<>());
+        var reservedDimension = this.reservedChunks.computeIfAbsent(dimension, k -> new ConcurrentHashMap<>());
         List<ReservedChunk> toRemove = new ArrayList<>();
         for (ReservedChunk reserved : reservedDimension.values()) {
             if (reserved.getReservedBy().equals(partyId) && !perimeterCoords.contains(ReservedChunk.formatCoordinates(reserved.getChunkX(), reserved.getChunkZ()))) {
@@ -717,7 +721,7 @@ public class ClaimManager {
         }
     }
 
-    public HashMap<String, HashMap<String, ReservedChunk>> getReservedChunks() {
+    public Map<String, Map<String, ReservedChunk>> getReservedChunks() {
         return reservedChunks;
     }
 }

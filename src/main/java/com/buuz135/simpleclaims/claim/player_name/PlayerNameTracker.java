@@ -3,15 +3,16 @@ package com.buuz135.simpleclaims.claim.player_name;
 import dev.unnm3d.codeclib.config.FieldName;
 
 import javax.annotation.Nullable;
-import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class PlayerNameTracker {
 
-    private HashMap<UUID, PlayerName> names;
+    private Map<UUID, PlayerName> names;
 
     public PlayerNameTracker() {
-        this.names = new HashMap<>();
+        this.names = new ConcurrentHashMap<>();
     }
 
     public PlayerName[] getNames() {
@@ -19,7 +20,7 @@ public class PlayerNameTracker {
     }
 
     public void setNames(PlayerName[] names) {
-        this.names = new HashMap<>();
+        this.names = new ConcurrentHashMap<>();
         for (PlayerName name : names) {
             this.names.put(name.uuid, name);
         }
@@ -42,7 +43,7 @@ public class PlayerNameTracker {
         names.put(uuid, new PlayerName(uuid, name, lastSeen, playTime));
     }
 
-    public HashMap<UUID, PlayerName> getNamesMap() {
+    public Map<UUID, PlayerName> getNamesMap() {
         return names;
     }
 
