@@ -13,6 +13,7 @@ import com.hypixel.hytale.server.core.universe.world.worldmap.provider.chunk.Chu
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.LongSet;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -66,7 +67,12 @@ public class SimpleClaimsChunkWorldMap extends ChunkWorldMap {
         boolean eastBorder = nearbyChunks[2] == null || !nearbyChunks[2].getPartyOwner().equals(partyId);
         boolean northBorder = nearbyChunks[1] == null || !nearbyChunks[1].getPartyOwner().equals(partyId);
         boolean southBorder = nearbyChunks[0] == null || !nearbyChunks[0].getPartyOwner().equals(partyId);
-        boolean renderName = Main.CONFIG.get().isRenderClaimNamesOnWorldMap();
+        int width = image.width;
+        int height = image.height;
+        int textScale = Math.max(1, width / 96);
+        int textInset = Math.max(1, width * 5 / 96);
+        String[] nameLines = Main.CONFIG.get().isRenderClaimNamesOnWorldMap()
+                ? layoutName(partyInfo.getName().toUpperCase(), width, height, textScale, textInset) : null;
 
         int partyColor = partyInfo.getColor();
         int[] original = image.palette;
@@ -74,27 +80,25 @@ public class SimpleClaimsChunkWorldMap extends ChunkWorldMap {
         for (int color : original) {
             palette.add(getForceBlockColor(color, partyColor, false, false));
         }
-        if (!westBorder && !eastBorder && !northBorder && !southBorder && !renderName) {
+        if (!westBorder && !eastBorder && !northBorder && !southBorder && nameLines == null) {
             image.palette = palette.toIntArray();
             return;
         }
 
-        int width = image.width;
-        int height = image.height;
         var indices = new BitFieldArr(image.bitsPerIndex, width * height);
         indices.set(image.packedIndices);
         int[] pixels = new int[width * height];
         int[] borderColors = new int[original.length];
         Arrays.fill(borderColors, -1);
-        var borderSize = 2;
+        int borderSize = Math.max(1, width / 32);
         for (int iz = 0; iz < height; ++iz) {
             for (int ix = 0; ix < width; ++ix) {
                 int i = iz * width + ix;
                 int colorIndex = indices.get(i);
-                if ((ix <= borderSize && westBorder)
-                        || (ix >= width - borderSize - 1 && eastBorder)
-                        || (iz <= borderSize && northBorder)
-                        || (iz >= height - borderSize - 1 && southBorder)) {
+                if ((ix < borderSize && westBorder)
+                        || (ix >= width - borderSize && eastBorder)
+                        || (iz < borderSize && northBorder)
+                        || (iz >= height - borderSize && southBorder)) {
                     if (borderColors[colorIndex] == -1) {
                         borderColors[colorIndex] = palette.size();
                         palette.add(getForceBlockColor(original[colorIndex], partyColor, true, false));
@@ -104,21 +108,22 @@ public class SimpleClaimsChunkWorldMap extends ChunkWorldMap {
                 pixels[i] = colorIndex;
             }
         }
-        if (renderName) {
-            String name = partyInfo.getName().toUpperCase();
+        if (nameLines != null) {
             int black = palette.size();
             palette.add(0x000000FF);
             int white = palette.size();
             palette.add(0xFFFFFFFF);
-            drawText(pixels, width, height, 1, 1, name, black);
-            drawText(pixels, width, height, 1, 2, name, black);
-            drawText(pixels, width, height, 1, 3, name, black);
-            drawText(pixels, width, height, 2, 1, name, black);
-            drawText(pixels, width, height, 2, 3, name, black);
-            drawText(pixels, width, height, 3, 1, name, black);
-            drawText(pixels, width, height, 3, 2, name, black);
-            drawText(pixels, width, height, 3, 3, name, black);
-            drawText(pixels, width, height, 2, 2, name, white);
+            for (int line = 0; line < nameLines.length; line++) {
+                int y = textInset + line * 6 * textScale;
+                for (int oy = 0; oy <= 2; oy++) {
+                    for (int ox = 0; ox <= 2; ox++) {
+                        if (ox != 1 || oy != 1) {
+                            drawText(pixels, width, textInset + ox * textScale, y + oy * textScale, textScale, nameLines[line], black);
+                        }
+                    }
+                }
+                drawText(pixels, width, textInset + textScale, y + textScale, textScale, nameLines[line], white);
+            }
         }
 
         int bitsPerIndex = calculateBitsRequired(palette.size());
@@ -152,22 +157,45 @@ public class SimpleClaimsChunkWorldMap extends ChunkWorldMap {
         return (r & 255) << 24 | (g & 255) << 16 | (b & 255) << 8 | 255;
     }
 
-    private static void drawText(int[] image, int width, int height, int x, int y, String text, int color) {
+    private static String[] layoutName(String name, int width, int height, int scale, int inset) {
+        int maxChars = ((width - inset - 1) / scale - 1) / 4;
+        int maxLines = ((height - inset - 1) / scale - 1) / 6;
+        if (maxChars < 1 || maxLines < 1) return null;
+        if (name.length() <= maxChars) return new String[]{name};
+        var lines = new ArrayList<String>();
+        var line = new StringBuilder();
+        for (String word : name.trim().split(" +")) {
+            if (word.length() > maxChars) return null;
+            if (line.isEmpty()) {
+                line.append(word);
+            } else if (line.length() + 1 + word.length() <= maxChars) {
+                line.append(' ').append(word);
+            } else {
+                lines.add(line.toString());
+                line.setLength(0);
+                line.append(word);
+            }
+        }
+        lines.add(line.toString());
+        return lines.size() <= maxLines ? lines.toArray(String[]::new) : null;
+    }
+
+    private static void drawText(int[] image, int width, int x, int y, int scale, String text, int color) {
         for (int i = 0; i < text.length(); i++) {
-            drawChar(image, width, height, x + i * 4 + 4, y + 4, text.charAt(i), color);
+            drawChar(image, width, x + i * 4 * scale, y, scale, text.charAt(i), color);
         }
     }
 
-    private static void drawChar(int[] image, int width, int height, int x, int y, char c, int color) {
+    private static void drawChar(int[] image, int width, int x, int y, int scale, char c, int color) {
         if (c == ' ') return;
         byte[] glyph = getGlyph(c);
         for (int gy = 0; gy < 5; gy++) {
             for (int gx = 0; gx < 3; gx++) {
                 if (((glyph[gy] >> (2 - gx)) & 1) == 1) {
-                    int px = x + gx;
-                    int py = y + gy;
-                    if (px >= 0 && px < width && py >= 0 && py < height) {
-                        image[py * width + px] = color;
+                    for (int sy = 0; sy < scale; sy++) {
+                        for (int sx = 0; sx < scale; sx++) {
+                            image[(y + gy * scale + sy) * width + x + gx * scale + sx] = color;
+                        }
                     }
                 }
             }
