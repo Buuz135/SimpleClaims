@@ -182,6 +182,20 @@ public class PartyInfo {
         }
     }
 
+    public boolean isClaimLimitResolved() {
+        if (this.getOverride(PartyOverrides.CLAIM_CHUNK_BASE) != null || this.getOverride(PartyOverrides.CLAIM_CHUNK_AMOUNT) != null) {
+            return true;
+        }
+        if (!Main.CONFIG.get().isScaleClaimLimitByMembers()) {
+            return Permissions.isResolved(owner);
+        }
+        boolean resolved = true;
+        for (UUID member : getAllMembers()) {
+            resolved &= Permissions.isResolved(member);
+        }
+        return resolved;
+    }
+
     public int getBonusChunks() {
         var bonusOverride = this.getOverride(PartyOverrides.BONUS_CLAIM_CHUNKS);
         if (bonusOverride != null) {

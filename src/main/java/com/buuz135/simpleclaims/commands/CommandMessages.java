@@ -19,6 +19,7 @@ public class CommandMessages {
     public static final Message CANT_CLAIM_IN_THIS_DIMENSION = Message.translation("commands.errors.simpleclaims.cantClaimInThisDimension").color(Color.RED).bold(true);
 
     public static final Message NOT_ENOUGH_CHUNKS = Message.translation("commands.errors.simpleclaims.notEnoughChunks").color(Color.RED).bold(true);
+    public static final Message CLAIM_LIMIT_LOADING = Message.translation("commands.errors.simpleclaims.claimLimitLoading").color(Color.RED).bold(true);
     public static final Message PLAYER_NOT_FOUND = Message.translation("commands.errors.simpleclaims.playerNotFound").color(Color.RED).bold(true);
 
     public static final Message PARTY_CREATED = Message.translation("commands.simpleclaims.partyCreated").color(Color.GREEN).bold(true);
