@@ -29,7 +29,6 @@ import dev.unnm3d.codeclib.config.FieldName;
 import org.checkerframework.checker.nullness.compatqual.NonNullDecl;
 
 import javax.annotation.Nonnull;
-import java.util.UUID;
 
 public class PartyListGui extends InteractiveCustomUIPage<PartyListGui.PartyListCodec> {
 
@@ -45,6 +44,11 @@ public class PartyListGui extends InteractiveCustomUIPage<PartyListGui.PartyList
     @Override
     public void handleDataEvent(@NonNullDecl Ref<EntityStore> ref, @NonNullDecl Store<EntityStore> store, @NonNullDecl PartyListCodec data) {
         super.handleDataEvent(ref, store, data);
+        var permission = CommandMessages.ADMIN_PERM + "admin-party-list";
+        if (!playerRef.hasPermission(permission)) {
+            this.close();
+            return;
+        }
         if (data.searchQuery != null) {
             this.searchQuery = data.searchQuery;
             UICommandBuilder commandBuilder = new UICommandBuilder();
@@ -54,44 +58,38 @@ public class PartyListGui extends InteractiveCustomUIPage<PartyListGui.PartyList
             return;
         }
         if (data.action != null) {
-            var split = data.action.split(":");
-            if (split[0].equals("Edit")){
-                var party = ClaimManager.getInstance().getPartyById(UUID.fromString(split[1]));
-                if (party != null){
-                    var player = store.getComponent(ref, Player.getComponentType());
-                    player.getPageManager().openCustomPage(ref, store, new PartyInfoEditGui(playerRef, party, true));
-                }
+            var split = data.action.split(":", 2);
+            if (split.length != 2) return;
+            var party = ClaimManager.getInstance().getParties().get(split[1]);
+            if (party == null) return;
+            if (split[0].equals("Edit")) {
+                var player = store.getComponent(ref, Player.getComponentType());
+                player.getPageManager().openCustomPage(ref, store, new PartyInfoEditGui(playerRef, party, true, permission));
                 return;
             }
-            if (split[0].equals("Use")){
-                var party = ClaimManager.getInstance().getPartyById(UUID.fromString(split[1]));
-                if (party != null){
-                    ClaimManager.getInstance().getAdminUsageParty().put(playerRef.getUuid(), UUID.fromString(split[1]));
-                    playerRef.sendMessage(Message.join(CommandMessages.NOW_USING_PARTY, Message.raw(party.getName())));
-                    return;
-                }
-            }
-            if (split[0].equals("Claim")) {
-                var party = ClaimManager.getInstance().getPartyById(UUID.fromString(split[1]));
-                if (party != null) {
-                    ClaimManager.getInstance().getAdminUsageParty().put(playerRef.getUuid(), UUID.fromString(split[1]));
-                    playerRef.sendMessage(Message.join(CommandMessages.NOW_USING_PARTY, Message.raw(party.getName())));
+            var claim = split[0].equals("Claim");
+            if (claim && !playerRef.hasPermission(CommandMessages.ADMIN_PERM + "admin-chunk")) return;
+            if (claim || split[0].equals("Use")) {
+                ClaimManager.getInstance().getAdminUsageParty().put(playerRef.getUuid(), party.getId());
+                playerRef.sendMessage(Message.join(CommandMessages.NOW_USING_PARTY, Message.raw(party.getName())));
+                if (claim) {
                     var player = store.getComponent(ref, Player.getComponentType());
                     var position = store.getComponent(ref, TransformComponent.getComponentType());
                     player.getPageManager().openCustomPage(ref, store, new ChunkInfoGui(playerRef, player.getWorld().getName(), ChunkUtil.chunkCoordinate(position.getPosition().x()), ChunkUtil.chunkCoordinate(position.getPosition().z()), true));
-                    return;
                 }
+                return;
             }
         }
         if (data.removeButtonAction != null) {
-            var split = data.removeButtonAction.split(":");
+            var split = data.removeButtonAction.split(":", 2);
+            if (split.length != 2) return;
             var action = split[0];
             var index = split[1];
             if (action.equals("Click")) {
                 this.requestingConfirmation = index;
             }
             if (action.equals("Delete")) {
-                var party = ClaimManager.getInstance().getPartyById(UUID.fromString(index));
+                var party = ClaimManager.getInstance().getParties().get(index);
                 if (party != null) {
                     ClaimManager.getInstance().disbandParty(party);
                     playerRef.sendMessage(CommandMessages.PARTY_DISBANDED);

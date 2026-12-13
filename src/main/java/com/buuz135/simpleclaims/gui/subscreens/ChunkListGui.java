@@ -4,7 +4,9 @@ import com.buuz135.simpleclaims.Main;
 import com.buuz135.simpleclaims.claim.ClaimManager;
 import com.buuz135.simpleclaims.claim.chunk.ChunkInfo;
 import com.buuz135.simpleclaims.claim.party.PartyInfo;
+import com.buuz135.simpleclaims.claim.party.PartyOverrides;
 import com.buuz135.simpleclaims.commands.CommandMessages;
+import com.buuz135.simpleclaims.gui.PartyInfoEditGui;
 import com.buuz135.simpleclaims.util.TranslationHelper;
 import com.hypixel.hytale.codec.Codec;
 import com.hypixel.hytale.codec.KeyedCodec;
@@ -17,8 +19,6 @@ import com.hypixel.hytale.math.vector.Rotation3f;
 import com.hypixel.hytale.protocol.packets.interface_.CustomPageLifetime;
 import com.hypixel.hytale.protocol.packets.interface_.CustomUIEventBindingType;
 import com.hypixel.hytale.server.core.Message;
-import com.hypixel.hytale.server.core.entity.entities.Player;
-import com.hypixel.hytale.server.core.entity.entities.player.pages.InteractiveCustomUIPage;
 import com.hypixel.hytale.server.core.modules.entity.teleport.Teleport;
 import com.hypixel.hytale.server.core.ui.builder.EventData;
 import com.hypixel.hytale.server.core.ui.builder.UICommandBuilder;
@@ -39,7 +39,7 @@ public class ChunkListGui extends GuiWithParent<ChunkListGui.ChunkListGuiData> {
     private final PartyInfo partyInfo;
     private final boolean isOpEdit;
 
-    public ChunkListGui(@NonNullDecl PlayerRef playerRef, PartyInfo partyInfo, InteractiveCustomUIPage<?> parent, boolean isOpEdit) {
+    public ChunkListGui(@NonNullDecl PlayerRef playerRef, PartyInfo partyInfo, PartyInfoEditGui parent, boolean isOpEdit) {
         super(playerRef, CustomPageLifetime.CanDismiss, ChunkListGuiData.CODEC, parent);
         this.requestingConfirmation = "-1";
         this.partyInfo = partyInfo;
@@ -49,7 +49,14 @@ public class ChunkListGui extends GuiWithParent<ChunkListGui.ChunkListGuiData> {
     @Override
     public void handleDataEvent(@NonNullDecl Ref<EntityStore> ref, @NonNullDecl Store<EntityStore> store, @NonNullDecl ChunkListGuiData data) {
         super.handleDataEvent(ref, store, data);
-        var player = store.getComponent(ref, Player.getComponentType());
+        if (data.backInteraction != null || data.chunkId == null || !parent.canModify()) return;
+        if (!isOpEdit && !partyInfo.hasPermission(playerRef.getUuid(), PartyOverrides.PARTY_PROTECTION_CLAIM_UNCLAIM)) return;
+        var separator = data.chunkId.lastIndexOf(':', data.chunkId.lastIndexOf(':') - 1);
+        if (separator <= 0) return;
+        var dimension = data.chunkId.substring(0, separator);
+        var chunks = ClaimManager.getInstance().getChunks().get(dimension);
+        var chunk = chunks == null ? null : chunks.get(data.chunkId.substring(separator + 1));
+        if (chunk == null || !chunk.getPartyOwner().equals(partyInfo.getId())) return;
         if (data.removeButtonAction != null) {
             var action = data.removeButtonAction;
             var index = data.chunkId;
@@ -57,11 +64,11 @@ public class ChunkListGui extends GuiWithParent<ChunkListGui.ChunkListGuiData> {
                 this.requestingConfirmation = index;
             }
             if (action.equals("Delete")) {
-                if (playerRef.hasPermission(CommandMessages.BASE_PERM + "unclaim")) {
-                    var split = data.chunkId.split(":");
-                    ClaimManager.getInstance().unclaim(split[0], Integer.parseInt(split[1]), Integer.parseInt(split[2]));
-                    if (Universe.get().getWorlds().containsKey(split[0])) {
-                        ClaimManager.getInstance().queueMapUpdate(Universe.get().getWorlds().get(split[0]), Integer.parseInt(split[1]), Integer.parseInt(split[2]));
+                if (playerRef.hasPermission(isOpEdit ? CommandMessages.ADMIN_PERM + "admin-unclaim" : CommandMessages.BASE_PERM + "unclaim")) {
+                    ClaimManager.getInstance().unclaim(dimension, chunk.getChunkX(), chunk.getChunkZ());
+                    var world = Universe.get().getWorlds().get(dimension);
+                    if (world != null) {
+                        ClaimManager.getInstance().queueMapUpdate(world, chunk.getChunkX(), chunk.getChunkZ());
                     }
                 } else {
                     playerRef.sendMessage(Message.translation("commands.parsing.error.noPermissionForCommand"));
@@ -73,15 +80,12 @@ public class ChunkListGui extends GuiWithParent<ChunkListGui.ChunkListGuiData> {
             this.sendUpdate(commandBuilder, eventBuilder, true);
             return;
         }
-        if (data.action != null) {
-            if (data.action.equals("Teleport")) {
-                var split = data.chunkId.split(":");
-                if (Universe.get().getWorlds().containsKey(split[0])) {
-                    var teleport = new Teleport(Universe.get().getWorlds().get(split[0]),
-                            new Vector3d(ChunkUtil.minBlock(Integer.parseInt(split[1])) + 15,
-                                    150, ChunkUtil.minBlock(Integer.parseInt(split[2])) + 15), new Rotation3f());
-                    store.putComponent(ref, Teleport.getComponentType(), teleport);
-                }
+        if (isOpEdit && "Teleport".equals(data.action)) {
+            var world = Universe.get().getWorlds().get(dimension);
+            if (world != null) {
+                var teleport = new Teleport(world, new Vector3d(ChunkUtil.minBlock(chunk.getChunkX()) + 15,
+                        150, ChunkUtil.minBlock(chunk.getChunkZ()) + 15), new Rotation3f());
+                store.putComponent(ref, Teleport.getComponentType(), teleport);
             }
         }
     }

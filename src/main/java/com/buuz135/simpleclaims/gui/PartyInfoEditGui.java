@@ -41,28 +41,46 @@ public class PartyInfoEditGui extends InteractiveCustomUIPage<PartyInfoEditGui.P
     private String description;
     private int requestingConfirmation;
     private final boolean isOpEdit;
-    private String inviteDropdown;
-    private String alliesDropdown;
+    private final String permission;
+    private UUID inviteDropdown;
+    private UUID alliesDropdown;
 
-    public PartyInfoEditGui(@NonNullDecl PlayerRef playerRef, PartyInfo info, boolean isOpEdit) {
+    public PartyInfoEditGui(@NonNullDecl PlayerRef playerRef, PartyInfo info, boolean isOpEdit, String permission) {
         super(playerRef, CustomPageLifetime.CanDismiss, PartyInfoData.CODEC);
         this.info = info;
         this.name = info.getName();
         this.description = info.getDescription();
         this.requestingConfirmation = -1;
         this.isOpEdit = isOpEdit;
+        this.permission = permission;
+    }
+
+    public boolean canModify() {
+        if (!playerRef.hasPermission(permission)) return false;
+        if (isOpEdit) return ClaimManager.getInstance().getPartyById(info.getId()) == info;
+        return ClaimManager.getInstance().getPartyFromPlayer(playerRef.getUuid()) == info
+                && info.hasPermission(playerRef.getUuid(), PartyOverrides.PARTY_PROTECTION_MODIFY_INFO);
+    }
+
+    public boolean isPermissionTarget(UUID uuid) {
+        return uuid != null && !info.isOwner(uuid) && (info.isMember(uuid)
+                || info.getPlayerAllies().contains(uuid) || info.getPartyAllies().contains(uuid));
+    }
+
+    private static UUID parseUuid(String value) {
+        try {
+            return UUID.fromString(value);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     @Override
     public void handleDataEvent(@NonNullDecl Ref<EntityStore> ref, @NonNullDecl Store<EntityStore> store, @NonNullDecl PartyInfoData data) {
         super.handleDataEvent(ref, store, data);
         var player = store.getComponent(ref, Player.getComponentType());
-        var playerCanModify = this.info.isOwner(playerRef.getUuid()) || this.isOpEdit || this.info.hasPermission(playerRef.getUuid(), PartyOverrides.PARTY_PROTECTION_MODIFY_INFO);
-        if (!playerCanModify) {
-            UICommandBuilder commandBuilder = new UICommandBuilder();
-            UIEventBuilder eventBuilder = new UIEventBuilder();
-            this.build(ref, commandBuilder, eventBuilder, store);
-            this.sendUpdate(commandBuilder, eventBuilder, true);
+        if (!canModify()) {
+            this.sendUpdate();
             return;
         }
         if (data.name != null) {
@@ -82,10 +100,17 @@ public class PartyInfoEditGui extends InteractiveCustomUIPage<PartyInfoEditGui.P
             this.close();
         }
         if (data.removeButtonAction != null) {
-            var split = data.removeButtonAction.split(":");
+            var split = data.removeButtonAction.split(":", 2);
+            if (split.length != 2) return;
             var action = split[0];
             if (action.equals("DeleteInvite")) {
-                ClaimManager.getInstance().getPartyInvites().remove(UUID.fromString(split[1]));
+                if (!isOpEdit && !info.hasPermission(playerRef.getUuid(), PartyOverrides.PARTY_PROTECTION_INVITE_PLAYERS)) return;
+                var recipient = parseUuid(split[1]);
+                if (recipient == null) return;
+                var invites = ClaimManager.getInstance().getPartyInvites();
+                var invite = invites.get(recipient);
+                if (invite == null || !invite.party().equals(info.getId())) return;
+                invites.remove(recipient, invite);
                 UICommandBuilder commandBuilder = new UICommandBuilder();
                 UIEventBuilder eventBuilder = new UIEventBuilder();
                 this.build(ref, commandBuilder, eventBuilder, store);
@@ -93,7 +118,8 @@ public class PartyInfoEditGui extends InteractiveCustomUIPage<PartyInfoEditGui.P
                 return;
             }
             if (action.equals("DeleteAllyPlayer")) {
-                this.info.getPlayerAllies().remove(UUID.fromString(split[1]));
+                if (!isOpEdit && !info.hasPermission(playerRef.getUuid(), PartyOverrides.PARTY_PROTECTION_ADD_ALLIES)) return;
+                if (!this.info.getPlayerAllies().remove(parseUuid(split[1]))) return;
                 ClaimManager.getInstance().saveParty(this.info);
                 UICommandBuilder commandBuilder = new UICommandBuilder();
                 UIEventBuilder eventBuilder = new UIEventBuilder();
@@ -102,7 +128,8 @@ public class PartyInfoEditGui extends InteractiveCustomUIPage<PartyInfoEditGui.P
                 return;
             }
             if (action.equals("DeleteAllyParty")) {
-                this.info.getPartyAllies().remove(UUID.fromString(split[1]));
+                if (!isOpEdit && !info.hasPermission(playerRef.getUuid(), PartyOverrides.PARTY_PROTECTION_ADD_ALLIES)) return;
+                if (!this.info.getPartyAllies().remove(parseUuid(split[1]))) return;
                 ClaimManager.getInstance().saveParty(this.info);
                 UICommandBuilder commandBuilder = new UICommandBuilder();
                 UIEventBuilder eventBuilder = new UIEventBuilder();
@@ -110,35 +137,40 @@ public class PartyInfoEditGui extends InteractiveCustomUIPage<PartyInfoEditGui.P
                 this.sendUpdate(commandBuilder, eventBuilder, true);
                 return;
             }
-            var index = Integer.parseInt(split[1]);
             if (action.equals("Click")){
-                this.requestingConfirmation = index;
+                try {
+                    this.requestingConfirmation = Integer.parseInt(split[1]);
+                } catch (NumberFormatException e) {
+                    return;
+                }
             }
             if (action.equals("Delete")){
-                this.info.removeMember(this.info.getMembers()[index]);
+                var member = parseUuid(split[1]);
+                if (member == null || this.info.isOwner(member) || !this.info.isMember(member)) return;
+                this.info.removeMember(member);
                 ClaimManager.getInstance().saveParty(this.info);
             }
-            if (action.equals("PlaceBlocksSetting")){
+            if (action.equals("PlaceBlocksSetting") && (isOpEdit || Main.CONFIG.get().isAllowPartyPlaceBlockSetting())) {
                 this.info.setOverride(new PartyOverride(PartyOverrides.PARTY_PROTECTION_PLACE_BLOCKS, new PartyOverride.PartyOverrideValue("bool", !this.info.isBlockPlaceEnabled())));
                 ClaimManager.getInstance().saveParty(this.info);
             }
-            if (action.equals("BreakBlocksSetting")){
+            if (action.equals("BreakBlocksSetting") && (isOpEdit || Main.CONFIG.get().isAllowPartyBreakBlockSetting())) {
                 this.info.setOverride(new PartyOverride(PartyOverrides.PARTY_PROTECTION_BREAK_BLOCKS, new PartyOverride.PartyOverrideValue("bool", !this.info.isBlockBreakEnabled())));
                 ClaimManager.getInstance().saveParty(this.info);
             }
-            if (action.equals("InteractBlocksSetting")){
+            if (action.equals("InteractBlocksSetting") && (isOpEdit || Main.CONFIG.get().isAllowPartyInteractBlockSetting())) {
                 this.info.setOverride(new PartyOverride(PartyOverrides.PARTY_PROTECTION_INTERACT, new PartyOverride.PartyOverrideValue("bool", !this.info.isBlockInteractEnabled())));
                 ClaimManager.getInstance().saveParty(this.info);
             }
-            if (action.equals("PVPSetting")) {
+            if (action.equals("PVPSetting") && (isOpEdit || Main.CONFIG.get().isAllowPartyPVPSetting())) {
                 this.info.setOverride(new PartyOverride(PartyOverrides.PARTY_PROTECTION_PVP, new PartyOverride.PartyOverrideValue("bool", !this.info.isPVPEnabled())));
                 ClaimManager.getInstance().saveParty(this.info);
             }
-            if (action.equals("AllowEntrySetting")) {
+            if (action.equals("AllowEntrySetting") && Main.CONFIG.get().isEnableAlloyEntryTesting() && (isOpEdit || Main.CONFIG.get().isAllowPartyAllowEntrySetting())) {
                 this.info.setOverride(new PartyOverride(PartyOverrides.PARTY_PROTECTION_ALLOW_ENTRY, new PartyOverride.PartyOverrideValue("bool", !this.info.isAllowEntryEnabled())));
                 ClaimManager.getInstance().saveParty(this.info);
             }
-            if (action.equals("FriendlyFireSetting")) {
+            if (action.equals("FriendlyFireSetting") && (isOpEdit || Main.CONFIG.get().isAllowPartyFriendlyFireSetting())) {
                 this.info.setOverride(new PartyOverride(PartyOverrides.PARTY_PROTECTION_FRIENDLY_FIRE, new PartyOverride.PartyOverrideValue("bool", !this.info.isFriendlyFireEnabled())));
                 ClaimManager.getInstance().saveParty(this.info);
             }
@@ -156,20 +188,20 @@ public class PartyInfoEditGui extends InteractiveCustomUIPage<PartyInfoEditGui.P
             }
         }
         if (data.inviteDropdown != null) {
-            this.inviteDropdown = data.inviteDropdown;
+            this.inviteDropdown = parseUuid(data.inviteDropdown);
         }
         if (data.alliesDropdown != null) {
-            this.alliesDropdown = data.alliesDropdown;
+            this.alliesDropdown = parseUuid(data.alliesDropdown);
         }
         if (data.button != null) {
             if (data.button.equals("Invite") && this.inviteDropdown != null) {
-                if (playerRef.hasPermission(CommandMessages.BASE_PERM + "create-invite")) {
+                if (playerRef.hasPermission(CommandMessages.BASE_PERM + "create-invite") && (isOpEdit || info.hasPermission(playerRef.getUuid(), PartyOverrides.PARTY_PROTECTION_INVITE_PLAYERS))) {
                     if (Main.CONFIG.get().getMaxPartyMembers() != -1 && (this.info.getMembers().length + ClaimManager.getInstance().getPartyInvites().values().stream().filter(partyInvite -> partyInvite.party().equals(this.info.getId())).count()) >= Main.CONFIG.get().getMaxPartyMembers()) {
                         playerRef.sendMessage(CommandMessages.PARTY_MEMBER_LIMIT_REACHED);
                         return;
                     }
-                    if (!this.info.isMember(UUID.fromString(this.inviteDropdown))) {
-                        var invited = Universe.get().getPlayer(UUID.fromString(this.inviteDropdown));
+                    if (!this.info.isOwnerOrMember(this.inviteDropdown) && ClaimManager.getInstance().getPartyFromPlayer(this.inviteDropdown) == null) {
+                        var invited = Universe.get().getPlayer(this.inviteDropdown);
                         if (invited != null) {
                             ClaimManager.getInstance().invitePlayerToParty(invited, this.info, this.playerRef);
                             invited.sendMessage(CommandMessages.PARTY_INVITE_RECEIVED.param("party_name", this.info.getName()).param("username", this.playerRef.getUsername()));
@@ -185,11 +217,12 @@ public class PartyInfoEditGui extends InteractiveCustomUIPage<PartyInfoEditGui.P
                 }
             }
             if (data.button.equals("Allies") && this.alliesDropdown != null) {
+                if (!isOpEdit && !info.hasPermission(playerRef.getUuid(), PartyOverrides.PARTY_PROTECTION_ADD_ALLIES)) return;
                 if (Main.CONFIG.get().getMaxPartyAllies() != -1 && (this.info.getPartyAllies().size() + this.info.getPlayerAllies().size()) >= Main.CONFIG.get().getMaxPartyAllies()) {
                     playerRef.sendMessage(CommandMessages.PARTY_ALLY_LIMIT_REACHED);
                     return;
                 }
-                var invited = Universe.get().getPlayer(UUID.fromString(this.alliesDropdown));
+                var invited = Universe.get().getPlayer(this.alliesDropdown);
                 if (invited != null) { //IS Player
                     this.info.getPlayerAllies().add(invited.getUuid());
                     ClaimManager.getInstance().saveParty(this.info);
@@ -199,7 +232,7 @@ public class PartyInfoEditGui extends InteractiveCustomUIPage<PartyInfoEditGui.P
                     this.sendUpdate(commandBuilder, eventBuilder, true);
                     return;
                 } else {
-                    var party = ClaimManager.getInstance().getPartyById(UUID.fromString(this.alliesDropdown));
+                    var party = ClaimManager.getInstance().getPartyById(this.alliesDropdown);
                     if (party != null) {
                         this.info.getPartyAllies().add(party.getId());
                         ClaimManager.getInstance().saveParty(this.info);
@@ -212,15 +245,18 @@ public class PartyInfoEditGui extends InteractiveCustomUIPage<PartyInfoEditGui.P
                 }
             }
             if (data.button != null && data.button.startsWith("EditMemberPerms:")) {
-                UUID uuid = UUID.fromString(data.button.substring("EditMemberPerms:".length()));
+                UUID uuid = parseUuid(data.button.substring("EditMemberPerms:".length()));
+                if (!isPermissionTarget(uuid)) return;
                 player.getPageManager().openCustomPage(ref, store, new PermissionEditGui(playerRef, this.info, uuid, this, this.isOpEdit));
                 return;
             }
             if (data.button.equals("SeeClaimedChunks")) {
+                if (!isOpEdit && !info.hasPermission(playerRef.getUuid(), PartyOverrides.PARTY_PROTECTION_CLAIM_UNCLAIM)) return;
                 player.getPageManager().openCustomPage(ref, store, new ChunkListGui(playerRef, this.info, this, this.isOpEdit));
                 return;
             }
             if (data.button.equals("EditInteract")) {
+                if (!isOpEdit && !Main.CONFIG.get().isAllowPartyInteractBlockSetting()) return;
                 player.getPageManager().openCustomPage(ref, store, new InteractGui(playerRef, this.info, this, this.isOpEdit));
                 return;
             }
@@ -231,7 +267,7 @@ public class PartyInfoEditGui extends InteractiveCustomUIPage<PartyInfoEditGui.P
     @Override
     public void build(@NonNullDecl Ref<EntityStore> ref, @NonNullDecl UICommandBuilder uiCommandBuilder, @NonNullDecl UIEventBuilder uiEventBuilder, @NonNullDecl Store<EntityStore> store) {
         var player = store.getComponent(ref, PlayerRef.getComponentType());
-        var playerCanModify = this.info.hasPermission(player.getUuid(), PartyOverrides.PARTY_PROTECTION_MODIFY_INFO) || this.isOpEdit;
+        var playerCanModify = canModify();
         uiCommandBuilder.append("Pages/Buuz135_SimpleClaims_EditParty.ui");
         uiCommandBuilder.set("#PartyInfo #PartyNameField.Value", this.info.getName());
         uiCommandBuilder.set("#PartyInfo #PartyNameField.IsReadOnly", !playerCanModify);
@@ -242,10 +278,11 @@ public class PartyInfoEditGui extends InteractiveCustomUIPage<PartyInfoEditGui.P
         uiEventBuilder.addEventBinding(CustomUIEventBindingType.Activating, "#SeeClaimedChunksButton", EventData.of("Button", "SeeClaimedChunks"), false);
 
         int i = 0;
-        for (; i < this.info.getMembers().length; i++) {
+        var members = this.info.getMembers();
+        for (; i < members.length; i++) {
             uiCommandBuilder.append("#MemberEntries", "Pages/Buuz135_SimpleClaims_PartyMemberListEntry.ui");
-            var isOwner = this.info.isOwner(this.info.getMembers()[i]);
-            uiCommandBuilder.set("#MemberEntries[" + i + "] #MemberName.Text", ClaimManager.getInstance().getPlayerNameTracker().getPlayerName(this.info.getMembers()[i]));
+            var isOwner = this.info.isOwner(members[i]);
+            uiCommandBuilder.set("#MemberEntries[" + i + "] #MemberName.Text", ClaimManager.getInstance().getPlayerNameTracker().getPlayerName(members[i]));
             uiCommandBuilder.set("#MemberEntries[" + i + "] #MemberRole.Text", isOwner
                     ? TranslationHelper.rawTextOrEnglish("ui.simpleclaims.party.owner", this.playerRef)
                     : TranslationHelper.rawTextOrEnglish("ui.simpleclaims.party.member", this.playerRef));
@@ -254,7 +291,7 @@ public class PartyInfoEditGui extends InteractiveCustomUIPage<PartyInfoEditGui.P
                 uiCommandBuilder.set("#MemberEntries[" + i + "] #MemberRole.OutlineColor", "#1a8decde");
             }
             if (!isOwner && playerCanModify) {
-                uiEventBuilder.addEventBinding(CustomUIEventBindingType.Activating, "#MemberEntries[" + i + "] #PermissionMemberButton", EventData.of("Button", "EditMemberPerms:" + this.info.getMembers()[i].toString()), false);
+                uiEventBuilder.addEventBinding(CustomUIEventBindingType.Activating, "#MemberEntries[" + i + "] #PermissionMemberButton", EventData.of("Button", "EditMemberPerms:" + members[i]), false);
             } else {
                 uiCommandBuilder.set("#MemberEntries[" + i + "] #PermissionMemberButton.Disabled", true);
             }
@@ -264,7 +301,7 @@ public class PartyInfoEditGui extends InteractiveCustomUIPage<PartyInfoEditGui.P
                 //uiEventBuilder.addEventBinding(CustomUIEventBindingType.SlotMouseExited, "#Members[" + i + "] #RemoveMemberButton", EventData.of("RemoveButtonAction", "Left:" + i), false);
                 if (this.requestingConfirmation == i) {
                     uiCommandBuilder.set("#MemberEntries[" + i + "] #RemoveMemberButton.Text", TranslationHelper.rawTextOrEnglish("ui.simpleclaims.common.areYouSure", this.playerRef));
-                    uiEventBuilder.addEventBinding(CustomUIEventBindingType.Activating, "#MemberEntries[" + i + "] #RemoveMemberButton", EventData.of("RemoveButtonAction", "Delete:" + i), false);
+                    uiEventBuilder.addEventBinding(CustomUIEventBindingType.Activating, "#MemberEntries[" + i + "] #RemoveMemberButton", EventData.of("RemoveButtonAction", "Delete:" + members[i]), false);
                     uiEventBuilder.addEventBinding(CustomUIEventBindingType.MouseExited, "#MemberEntries[" + i + "] #RemoveMemberButton", EventData.of("RemoveButtonAction", "Click:-1"), false);
                 } else {
                     uiEventBuilder.addEventBinding(CustomUIEventBindingType.Activating, "#MemberEntries[" + i + "] #RemoveMemberButton", EventData.of("RemoveButtonAction", "Click:" + i), false);
@@ -272,6 +309,7 @@ public class PartyInfoEditGui extends InteractiveCustomUIPage<PartyInfoEditGui.P
             }
         }
         for (PartyInvite value : ClaimManager.getInstance().getPartyInvites().values()) {
+            if (!value.party().equals(info.getId())) continue;
             uiCommandBuilder.append("#MemberEntries", "Pages/Buuz135_SimpleClaims_PartyMemberListEntry.ui");
             uiCommandBuilder.set("#MemberEntries[" + i + "] #MemberName.Text", ClaimManager.getInstance().getPlayerNameTracker().getPlayerName(value.recipient()));
             uiCommandBuilder.set("#MemberEntries[" + i + "] #MemberRole.Text", TranslationHelper.rawTextOrEnglish("ui.simpleclaims.party.pendingInvite", this.playerRef));
@@ -362,10 +400,10 @@ public class PartyInfoEditGui extends InteractiveCustomUIPage<PartyInfoEditGui.P
 
         uiCommandBuilder.set("#PlaceBlocksSetting #CheckBox.Value", this.info.isBlockPlaceEnabled());
         if (!isOpEdit)
-            uiCommandBuilder.set("#PlaceBlocksSetting #CheckBox.Disabled", !playerCanModify || !Main.CONFIG.get().isAllowPartyBreakBlockSetting());
+            uiCommandBuilder.set("#PlaceBlocksSetting #CheckBox.Disabled", !playerCanModify || !Main.CONFIG.get().isAllowPartyPlaceBlockSetting());
         uiCommandBuilder.set("#BreakBlocksSetting #CheckBox.Value", this.info.isBlockBreakEnabled());
         if (!isOpEdit)
-            uiCommandBuilder.set("#BreakBlocksSetting #CheckBox.Disabled", !playerCanModify || !Main.CONFIG.get().isAllowPartyPlaceBlockSetting());
+            uiCommandBuilder.set("#BreakBlocksSetting #CheckBox.Disabled", !playerCanModify || !Main.CONFIG.get().isAllowPartyBreakBlockSetting());
         uiCommandBuilder.set("#InteractBlocksSetting #CheckBox.Value",this.info.isBlockInteractEnabled());
         if (!isOpEdit) {
             uiCommandBuilder.set("#InteractBlocksSetting #CheckBox.Disabled", !playerCanModify || !Main.CONFIG.get().isAllowPartyInteractBlockSetting());

@@ -6,7 +6,7 @@ import com.buuz135.simpleclaims.claim.chunk.ChunkInfo;
 import com.buuz135.simpleclaims.claim.party.PartyInfo;
 import com.buuz135.simpleclaims.claim.party.PartyOverride;
 import com.buuz135.simpleclaims.claim.party.PartyOverrides;
-import com.buuz135.simpleclaims.commands.CommandMessages;
+import com.buuz135.simpleclaims.gui.PartyInfoEditGui;
 import com.hypixel.hytale.codec.Codec;
 import com.hypixel.hytale.codec.KeyedCodec;
 import com.hypixel.hytale.codec.builder.BuilderCodec;
@@ -16,8 +16,6 @@ import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.protocol.packets.interface_.CustomPageLifetime;
 import com.hypixel.hytale.protocol.packets.interface_.CustomUIEventBindingType;
 import com.hypixel.hytale.server.core.Message;
-import com.hypixel.hytale.server.core.entity.entities.Player;
-import com.hypixel.hytale.server.core.entity.entities.player.pages.InteractiveCustomUIPage;
 import com.hypixel.hytale.server.core.modules.entity.teleport.Teleport;
 import com.hypixel.hytale.server.core.ui.builder.EventData;
 import com.hypixel.hytale.server.core.ui.builder.UICommandBuilder;
@@ -34,7 +32,7 @@ public class InteractGui extends GuiWithParent<InteractGui.ChunkListGuiData> {
     private final PartyInfo partyInfo;
     private final boolean isOpEdit;
 
-    public InteractGui(@NonNullDecl PlayerRef playerRef, PartyInfo partyInfo, InteractiveCustomUIPage<?> parent, boolean isOpEdit) {
+    public InteractGui(@NonNullDecl PlayerRef playerRef, PartyInfo partyInfo, PartyInfoEditGui parent, boolean isOpEdit) {
         super(playerRef, CustomPageLifetime.CanDismiss, ChunkListGuiData.CODEC, parent);
         this.partyInfo = partyInfo;
         this.isOpEdit = isOpEdit;
@@ -43,27 +41,28 @@ public class InteractGui extends GuiWithParent<InteractGui.ChunkListGuiData> {
     @Override
     public void handleDataEvent(@NonNullDecl Ref<EntityStore> ref, @NonNullDecl Store<EntityStore> store, @NonNullDecl ChunkListGuiData data) {
         super.handleDataEvent(ref, store, data);
-        var player = store.getComponent(ref, Player.getComponentType());
+        if (data.backInteraction != null || !parent.canModify()) return;
+        if (!isOpEdit && (!partyInfo.isOwner(playerRef.getUuid()) || !Main.CONFIG.get().isAllowPartyInteractBlockSetting())) return;
         if (data.action != null) {
-            if (data.action.equals("InteractBlocksSetting")) {
+            if (data.action.equals("InteractBlocksSetting") && Main.CONFIG.get().isAllowPartyInteractBlockSetting()) {
                 this.partyInfo.setOverride(new PartyOverride(PartyOverrides.PARTY_PROTECTION_INTERACT, new PartyOverride.PartyOverrideValue("bool", !this.partyInfo.isBlockInteractEnabled())));
             }
-            if (data.action.equals("InteractChestSetting")) {
+            if (data.action.equals("InteractChestSetting") && Main.CONFIG.get().isAllowPartyInteractChestSetting()) {
                 this.partyInfo.setOverride(new PartyOverride(PartyOverrides.PARTY_PROTECTION_INTERACT_CHEST, new PartyOverride.PartyOverrideValue("bool", !this.partyInfo.isChestInteractEnabled())));
             }
-            if (data.action.equals("InteractDoorSetting")) {
+            if (data.action.equals("InteractDoorSetting") && Main.CONFIG.get().isAllowPartyInteractDoorSetting()) {
                 this.partyInfo.setOverride(new PartyOverride(PartyOverrides.PARTY_PROTECTION_INTERACT_DOOR, new PartyOverride.PartyOverrideValue("bool", !this.partyInfo.isDoorInteractEnabled())));
             }
-            if (data.action.equals("InteractBenchSetting")) {
+            if (data.action.equals("InteractBenchSetting") && Main.CONFIG.get().isAllowPartyInteractBenchSetting()) {
                 this.partyInfo.setOverride(new PartyOverride(PartyOverrides.PARTY_PROTECTION_INTERACT_BENCH, new PartyOverride.PartyOverrideValue("bool", !this.partyInfo.isBenchInteractEnabled())));
             }
-            if (data.action.equals("InteractChairSetting")) {
+            if (data.action.equals("InteractChairSetting") && Main.CONFIG.get().isAllowPartyInteractChairSetting()) {
                 this.partyInfo.setOverride(new PartyOverride(PartyOverrides.PARTY_PROTECTION_INTERACT_CHAIR, new PartyOverride.PartyOverrideValue("bool", !this.partyInfo.isChairInteractEnabled())));
             }
-            if (data.action.equals("InteractPortalSetting")) {
+            if (data.action.equals("InteractPortalSetting") && Main.CONFIG.get().isAllowPartyInteractPortalSetting()) {
                 this.partyInfo.setOverride(new PartyOverride(PartyOverrides.PARTY_PROTECTION_INTERACT_PORTAL, new PartyOverride.PartyOverrideValue("bool", !this.partyInfo.isPortalInteractEnabled())));
             }
-            if (data.action.equals("TamedDamageSetting")) {
+            if (data.action.equals("TamedDamageSetting") && Main.CONFIG.get().isAllowPartyTamedDamageSetting()) {
                 this.partyInfo.setOverride(new PartyOverride(PartyOverrides.PARTY_PROTECTION_TAMED_DAMAGE, new PartyOverride.PartyOverrideValue("bool", !this.partyInfo.isTamedDamageEnabled())));
             }
             ClaimManager.getInstance().saveParty(this.partyInfo);

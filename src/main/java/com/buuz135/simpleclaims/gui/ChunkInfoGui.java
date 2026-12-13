@@ -55,32 +55,47 @@ public class ChunkInfoGui extends InteractiveCustomUIPage<ChunkInfoGui.ChunkInfo
         if (data.action != null){
             var playerRef = store.getComponent(ref, PlayerRef.getComponentType());
             var playerInstance = store.getComponent(ref, Player.getComponentType());
-            var playerParty = ClaimManager.getInstance().getPartyFromPlayer(playerRef.getUuid());
-            if (playerParty == null && !isOp) {
+            var manager = ClaimManager.getInstance();
+            var actions = data.action.split(":", 3);
+            if (actions.length != 3 || !dimension.equals(playerInstance.getWorld().getName())) return;
+            var claim = actions[0].equals("LeftClicking");
+            if (!claim && !actions[0].equals("RightClicking")) return;
+            int x, z;
+            try {
+                x = Integer.parseInt(actions[1]);
+                z = Integer.parseInt(actions[2]);
+            } catch (NumberFormatException e) {
+                return;
+            }
+            if (Math.abs((long) x - chunkX) > 8 || Math.abs((long) z - chunkZ) > 8) return;
+            var guiPermission = isOp ? CommandMessages.ADMIN_PERM + "admin-chunk" : CommandMessages.BASE_PERM + "claim-gui";
+            var actionPermission = isOp ? CommandMessages.ADMIN_PERM + "admin-" : CommandMessages.BASE_PERM;
+            if (!playerRef.hasPermission(guiPermission) || !playerRef.hasPermission(actionPermission + (claim ? "claim" : "unclaim"))) {
+                playerRef.sendMessage(CommandMessages.NO_PERMISSION);
                 this.sendUpdate();
                 return;
             }
-            var actions = data.action.split(":");
-            var button = actions[0];
-            var x = Integer.parseInt(actions[1]);
-            var z = Integer.parseInt(actions[2]);
-            if (button.equals("LeftClicking")) {
+            var selectedPartyID = isOp ? manager.getAdminUsageParty().get(playerRef.getUuid()) : null;
+            var playerParty = isOp ? (selectedPartyID == null ? null : manager.getPartyById(selectedPartyID)) : manager.getPartyFromPlayer(playerRef.getUuid());
+            if (playerParty == null) {
+                playerRef.sendMessage(isOp ? CommandMessages.ADMIN_PARTY_NOT_SELECTED : CommandMessages.NOT_IN_A_PARTY);
+                this.sendUpdate();
+                return;
+            }
+            if (!isOp && (!playerParty.hasPermission(playerRef.getUuid(), PartyOverrides.PARTY_PROTECTION_CLAIM_UNCLAIM)
+                    || (claim && !manager.canClaimInDimension(playerInstance.getWorld())))) {
+                playerRef.sendMessage(CommandMessages.NO_PERMISSION);
+                this.sendUpdate();
+                return;
+            }
+            var chunk = manager.getChunk(dimension, x, z);
+            if (claim) {
                 if (isOp) {
-                    var selectedPartyID = ClaimManager.getInstance().getAdminUsageParty().get(playerRef.getUuid());
-                    if (selectedPartyID == null) {
-                        playerRef.sendMessage(CommandMessages.ADMIN_PARTY_NOT_SELECTED);
-                        this.sendUpdate();
-                        return;
-                    }
-                    var chunk = ClaimManager.getInstance().getChunk(dimension, x, z);
-                    var selectedParty = ClaimManager.getInstance().getPartyById(selectedPartyID);
-
-                    if ((chunk == null || ClaimManager.getInstance().getPartyById(chunk.getPartyOwner()) == null) && selectedParty != null && ClaimManager.getInstance().hasEnoughClaimsLeft(selectedParty)) {
-                        var chunkInfo = ClaimManager.getInstance().claimChunkBy(dimension, x, z, selectedParty, playerInstance, playerRef);
+                    if (chunk == null && manager.hasEnoughClaimsLeft(playerParty)) {
+                        manager.claimChunkBy(dimension, x, z, playerParty, playerInstance, playerRef);
                         ClaimManager.getInstance().queueMapUpdate(playerInstance.getWorld(), x, z);
                     }
                 } else {
-                    var chunk = ClaimManager.getInstance().getChunk(dimension, x, z);
                     if ((chunk == null || ClaimManager.getInstance().getPartyById(chunk.getPartyOwner()) == null)) {
 
                         // Check if chunk is reserved by another party (only if perimeter reservation is enabled)
@@ -117,27 +132,9 @@ public class ChunkInfoGui extends InteractiveCustomUIPage<ChunkInfoGui.ChunkInfo
                         }
                     }
                 }
-            }
-            if (button.equals("RightClicking")) {
-                if (isOp) {
-                    var chunk = ClaimManager.getInstance().getChunk(dimension, x, z);
-                    var selectedPartyID = ClaimManager.getInstance().getAdminUsageParty().get(playerRef.getUuid());
-                    if (selectedPartyID == null) {
-                        playerRef.sendMessage(CommandMessages.ADMIN_PARTY_NOT_SELECTED);
-                        this.sendUpdate();
-                        return;
-                    }
-                    if (chunk != null && selectedPartyID.equals(chunk.getPartyOwner())) {
-                        ClaimManager.getInstance().unclaim(dimension, x, z);
-                        ClaimManager.getInstance().queueMapUpdate(playerInstance.getWorld(), x, z);
-                    }
-                } else {
-                    var chunk = ClaimManager.getInstance().getChunk(dimension, x, z);
-                    if (chunk != null && chunk.getPartyOwner().equals(playerParty.getId())) {
-                        ClaimManager.getInstance().unclaim(dimension, x, z);
-                        ClaimManager.getInstance().queueMapUpdate(playerInstance.getWorld(), x, z);
-                    }
-                }
+            } else if (chunk != null && chunk.getPartyOwner().equals(playerParty.getId())) {
+                manager.unclaim(dimension, x, z);
+                manager.queueMapUpdate(playerInstance.getWorld(), x, z);
             }
             UICommandBuilder commandBuilder = new UICommandBuilder();
             UIEventBuilder eventBuilder = new UIEventBuilder();
